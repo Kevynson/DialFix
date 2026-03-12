@@ -43,7 +43,7 @@ export async function processContactsInBatches(
   let failed = 0;
   let lastError = '';
   
-  console.log(`Starting transformation for ${total} contacts`);
+  console.log(`[DialFix] Starting transformation for ${total} contacts`);
   
   // Initial progress
   onProgress({
@@ -60,7 +60,8 @@ export async function processContactsInBatches(
     
     for (const contact of batch) {
       try {
-        console.log(`Processing contact: ${contact.name} (${contact.id})`);
+        console.log(`[DialFix] Processing: ${contact.name} (ID: ${contact.id})`);
+        console.log(`[DialFix] Original: ${contact.originalNumber} -> New: ${contact.newNumber}`);
         
         // Update progress with current contact
         onProgress({
@@ -72,70 +73,84 @@ export async function processContactsInBatches(
           isComplete: false
         });
         
-        // Fetch the full contact to update
-        const fullContact = await Contacts.getContactByIdAsync(contact.id, [
-          Contacts.Fields.ID,
-          Contacts.Fields.Name,
-          Contacts.Fields.PhoneNumbers,
-        ]);
+        // Fetch the FULL contact with ALL fields we need
+        const fullContact = await Contacts.getContactByIdAsync(contact.id);
         
-        console.log(`Full contact fetched:`, fullContact ? 'yes' : 'no');
+        if (!fullContact) {
+          console.log(`[DialFix] ERROR: Contact not found: ${contact.id}`);
+          lastError = `Contact ${contact.name} not found`;
+          failed++;
+          continue;
+        }
         
-        if (fullContact && fullContact.phoneNumbers && fullContact.phoneNumbers.length > 0) {
-          // Find and update the specific phone number
-          let numberFound = false;
-          const updatedPhoneNumbers = fullContact.phoneNumbers.map(phone => {
-            const cleanedPhone = (phone.number || '').replace(/[^\d+]/g, '');
-            const cleanedOriginal = contact.originalNumber.replace(/[^\d+]/g, '');
-            
-            console.log(`Comparing: "${cleanedPhone}" vs "${cleanedOriginal}"`);
-            
-            if (cleanedPhone === cleanedOriginal || phone.number === contact.originalNumber) {
-              console.log(`Match found! Updating to: ${contact.newNumber}`);
-              numberFound = true;
-              return { 
-                ...phone, 
-                number: contact.newNumber 
-              };
-            }
-            return phone;
+        console.log(`[DialFix] Contact found, phoneNumbers count: ${fullContact.phoneNumbers?.length || 0}`);
+        
+        if (!fullContact.phoneNumbers || fullContact.phoneNumbers.length === 0) {
+          console.log(`[DialFix] ERROR: No phone numbers in contact`);
+          lastError = `No phone numbers in ${contact.name}`;
+          failed++;
+          continue;
+        }
+        
+        // Create updated phone numbers array - keep all numbers but modify the matching one
+        let numberFound = false;
+        const updatedPhoneNumbers: Contacts.PhoneNumber[] = fullContact.phoneNumbers.map(phone => {
+          // Clean both numbers for comparison
+          const cleanPhone = (phone.number || '').replace(/[\s\-\(\)\.]/g, '');
+          const cleanOriginal = contact.originalNumber.replace(/[\s\-\(\)\.]/g, '');
+          
+          console.log(`[DialFix] Comparing: "${cleanPhone}" vs "${cleanOriginal}"`);
+          
+          // Match either exact or cleaned version
+          if (phone.number === contact.originalNumber || cleanPhone === cleanOriginal) {
+            console.log(`[DialFix] MATCH FOUND! Updating to: ${contact.newNumber}`);
+            numberFound = true;
+            return {
+              ...phone,
+              number: contact.newNumber
+            };
+          }
+          return phone;
+        });
+        
+        if (!numberFound) {
+          console.log(`[DialFix] ERROR: Number not found in contact's phone list`);
+          console.log(`[DialFix] Available numbers:`, fullContact.phoneNumbers.map(p => p.number));
+          lastError = `Number ${contact.originalNumber} not found in ${contact.name}`;
+          failed++;
+          continue;
+        }
+        
+        // Update the contact with the new phone numbers
+        // IMPORTANT: We pass the full contact object with updated phoneNumbers
+        const updatePayload = {
+          id: fullContact.id,
+          phoneNumbers: updatedPhoneNumbers
+        };
+        
+        console.log(`[DialFix] Updating contact with payload:`, JSON.stringify(updatePayload, null, 2));
+        
+        try {
+          const result = await Contacts.updateContactAsync(updatePayload as any);
+          console.log(`[DialFix] Update SUCCESS! Result:`, result);
+          
+          // Record successful modification
+          modifications.push({
+            contactId: contact.id,
+            contactName: contact.name,
+            oldNumber: contact.originalNumber,
+            newNumber: contact.newNumber
           });
           
-          if (numberFound) {
-            // Create update object with required id
-            const updateData: Contacts.Contact = {
-              id: fullContact.id,
-              [Contacts.Fields.PhoneNumbers]: updatedPhoneNumbers,
-            };
-            
-            console.log(`Updating contact with data:`, JSON.stringify(updateData));
-            
-            // Update the contact
-            const result = await Contacts.updateContactAsync(updateData);
-            console.log(`Update result:`, result);
-            
-            // Record successful modification
-            modifications.push({
-              contactId: contact.id,
-              contactName: contact.name,
-              oldNumber: contact.originalNumber,
-              newNumber: contact.newNumber
-            });
-            
-            successful++;
-            console.log(`Successfully updated: ${contact.name}`);
-          } else {
-            console.log(`Number not found in contact: ${contact.originalNumber}`);
-            lastError = `Number ${contact.originalNumber} not found in ${contact.name}`;
-            failed++;
-          }
-        } else {
-          console.log(`Contact not found or has no phone numbers: ${contact.id}`);
-          lastError = `Contact ${contact.name} not found or has no numbers`;
+          successful++;
+        } catch (updateError: any) {
+          console.log(`[DialFix] Update FAILED:`, updateError.message);
+          lastError = updateError.message || 'Update failed';
           failed++;
         }
+        
       } catch (error: any) {
-        console.error('Failed to update contact:', contact.name, error);
+        console.error('[DialFix] Error processing contact:', error);
         lastError = error.message || 'Unknown error';
         failed++;
       }
@@ -147,7 +162,7 @@ export async function processContactsInBatches(
     }
   }
   
-  console.log(`Transformation complete: ${successful} successful, ${failed} failed`);
+  console.log(`[DialFix] Transformation complete: ${successful} successful, ${failed} failed`);
   
   // Create session
   const session: Session = {
@@ -163,9 +178,9 @@ export async function processContactsInBatches(
   if (modifications.length > 0) {
     try {
       await saveSession(session);
-      console.log('Session saved successfully');
-    } catch (e) {
-      console.error('Failed to save session:', e);
+      console.log('[DialFix] Session saved successfully');
+    } catch (e: any) {
+      console.error('[DialFix] Failed to save session:', e.message);
     }
   }
   
@@ -190,8 +205,9 @@ export async function restoreFromSession(
   const total = session.modifications.length;
   let successful = 0;
   let failed = 0;
+  let lastError = '';
   
-  console.log(`Starting restoration for ${total} contacts`);
+  console.log(`[DialFix] Starting restoration for ${total} contacts`);
   
   onProgress({
     total,
@@ -215,38 +231,41 @@ export async function restoreFromSession(
           isComplete: false
         });
         
-        const fullContact = await Contacts.getContactByIdAsync(mod.contactId, [
-          Contacts.Fields.ID,
-          Contacts.Fields.PhoneNumbers,
-        ]);
+        const fullContact = await Contacts.getContactByIdAsync(mod.contactId);
         
-        if (fullContact && fullContact.phoneNumbers) {
-          let numberFound = false;
-          const updatedPhoneNumbers = fullContact.phoneNumbers.map(phone => {
-            const cleanedPhone = (phone.number || '').replace(/[^\d+]/g, '');
-            const cleanedNew = mod.newNumber.replace(/[^\d+]/g, '');
-            
-            if (cleanedPhone === cleanedNew || phone.number === mod.newNumber) {
-              numberFound = true;
-              return { ...phone, number: mod.oldNumber };
-            }
-            return phone;
-          });
-          
-          if (numberFound) {
-            await Contacts.updateContactAsync({
-              id: fullContact.id,
-              [Contacts.Fields.PhoneNumbers]: updatedPhoneNumbers,
-            });
-            successful++;
-          } else {
-            failed++;
-          }
-        } else {
+        if (!fullContact || !fullContact.phoneNumbers) {
+          lastError = `Contact ${mod.contactName} not found`;
           failed++;
+          continue;
         }
-      } catch (error) {
-        console.error('Failed to restore contact:', mod.contactName, error);
+        
+        let numberFound = false;
+        const updatedPhoneNumbers = fullContact.phoneNumbers.map(phone => {
+          const cleanPhone = (phone.number || '').replace(/[\s\-\(\)\.]/g, '');
+          const cleanNew = mod.newNumber.replace(/[\s\-\(\)\.]/g, '');
+          
+          if (phone.number === mod.newNumber || cleanPhone === cleanNew) {
+            numberFound = true;
+            return { ...phone, number: mod.oldNumber };
+          }
+          return phone;
+        });
+        
+        if (!numberFound) {
+          lastError = `Number not found in ${mod.contactName}`;
+          failed++;
+          continue;
+        }
+        
+        await Contacts.updateContactAsync({
+          id: fullContact.id,
+          phoneNumbers: updatedPhoneNumbers
+        } as any);
+        
+        successful++;
+      } catch (error: any) {
+        console.error('[DialFix] Restore error:', error);
+        lastError = error.message || 'Unknown error';
         failed++;
       }
     }
@@ -261,7 +280,8 @@ export async function restoreFromSession(
     processed: total,
     successful,
     failed,
-    isComplete: true
+    isComplete: true,
+    errorMessage: failed > 0 ? lastError : undefined
   });
   
   return { successful, failed };
@@ -287,5 +307,6 @@ export async function createManualBackup(
   };
   
   await saveSession(session);
+  console.log('[DialFix] Manual backup created');
   return session;
 }

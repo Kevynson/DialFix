@@ -31,7 +31,10 @@
     "confirm": "Transform",
     "successTitle": "Transformation complete",
     "successMessage": "{{count}} number(s) have been successfully transformed.\n\nA backup has been created in history.",
-    "errorSaving": "Error saving. Contacts were modified but backup failed."
+    "errorSaving": "Error saving backup.",
+    "expoGoWarning": "Important: Expo Go does not allow contact modification. Use a Development Build for this feature.",
+    "partialSuccess": "{{successful}} contact(s) modified, {{failed}} failure(s).\n\nSynced contacts (Google/iCloud) may fail.",
+    "syncedContactError": "Some synced contacts cannot be modified. Try un-syncing and re-syncing these contacts."
   },
   "history": {
     "title": "History",
@@ -42,7 +45,7 @@
     "deleteTitle": "Delete session",
     "deleteMessage": "Do you really want to delete this session?\n\nYou will no longer be able to restore the modified numbers.",
     "clearTitle": "Clear all history",
-    "clearMessage": "This action will delete all backups. You will no longer be able to restore any modified numbers.",
+    "clearMessage": "This action will delete all backups.",
     "delete": "Delete",
     "clearAll": "Clear all"
   },
@@ -52,10 +55,10 @@
     "modifiedNumbers": "Modified numbers",
     "restoreButton": "Restore numbers",
     "restoreTitle": "Restore numbers",
-    "restoreMessage": "Do you want to restore {{count}} number(s) to their original format?\n\nInternational numbers will be replaced with local numbers.",
+    "restoreMessage": "Do you want to restore {{count}} number(s) to their original format?",
     "restore": "Restore",
     "successTitle": "Restoration complete",
-    "successMessage": "{{successful}} number(s) have been successfully restored.",
+    "successMessage": "{{successful}} number(s) restored.",
     "failedMessage": "{{failed}} failure(s)."
   },
   "progress": {
@@ -86,6 +89,8 @@
     "countryRequired": "Country required",
     "selectCountryFirst": "Please select a destination country.",
     "permissionRequired": "Permission required",
-    "permissionDenied": "DialFix requires access to your contacts to function. Please allow access in settings."
+    "permissionDenied": "DialFix requires access to your contacts.",
+    "backupCreated": "Backup created",
+    "backupMessage": "{{count}} contact(s) saved. Restoration available from history."
   }
 }
