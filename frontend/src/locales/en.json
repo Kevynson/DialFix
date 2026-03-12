@@ -10,16 +10,18 @@
     "contacts": "Contacts",
     "secureTitle": "100% Secure",
     "secureText": "Your data stays on your device. No information is sent to external servers.",
-    "transformButton": "Transform contacts",
+    "viewButton": "View contacts",
     "authorizeButton": "Allow access",
     "historyButton": "History"
   },
   "transform": {
-    "title": "Transformation",
+    "title": "Your contacts",
+    "eligibleSection": "Contacts to transform",
+    "internationalSection": "Already international",
     "selected": "selected out of",
     "selectAll": "Select all",
     "deselectAll": "Deselect all",
-    "transformButton": "Transform {{count}} number(s)",
+    "transformButton": "Apply transformation",
     "allDone": "All your contacts are already formatted!",
     "noEligible": "No local numbers requiring transformation were found.",
     "analyzing": "Analyzing contacts...",
@@ -28,7 +30,8 @@
     "cancel": "Cancel",
     "confirm": "Transform",
     "successTitle": "Transformation complete",
-    "successMessage": "{{count}} number(s) have been successfully transformed.\n\nA backup has been created in history to allow restoration if needed."
+    "successMessage": "{{count}} number(s) have been successfully transformed.\n\nA backup has been created in history.",
+    "errorSaving": "Error saving. Contacts were modified but backup failed."
   },
   "history": {
     "title": "History",
@@ -70,7 +73,8 @@
     "before": "Before",
     "after": "After",
     "local": "Local",
-    "international": "International"
+    "international": "International",
+    "alreadyInternational": "Already international"
   },
   "common": {
     "ok": "OK",

@@ -9,9 +9,10 @@ import {
   StatusBar,
   Alert,
   ActivityIndicator,
+  SectionList,
+  ScrollView,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { FlashList } from '@shopify/flash-list';
 import * as Contacts from 'expo-contacts';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
@@ -22,9 +23,16 @@ import {
   COUNTRIES, 
   transformToInternational, 
   isEligibleForTransformation,
+  isInternationalNumber,
   getCountryName 
 } from '../src/utils/dialEngine';
 import { ProcessableContact, processContactsInBatches, BatchProgress } from '../src/utils/batchProcessor';
+
+interface InternationalContact {
+  id: string;
+  name: string;
+  number: string;
+}
 
 export default function TransformScreen() {
   const router = useRouter();
@@ -32,11 +40,13 @@ export default function TransformScreen() {
   const { countryCode } = useLocalSearchParams<{ countryCode: string }>();
   
   const [country, setCountry] = useState<CountryData | null>(null);
-  const [contacts, setContacts] = useState<ProcessableContact[]>([]);
+  const [eligibleContacts, setEligibleContacts] = useState<ProcessableContact[]>([]);
+  const [internationalContacts, setInternationalContacts] = useState<InternationalContact[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [allSelected, setAllSelected] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState<BatchProgress | null>(null);
+  const [showInternational, setShowInternational] = useState(false);
 
   useEffect(() => {
     const foundCountry = COUNTRIES.find(c => c.code === countryCode);
@@ -56,34 +66,45 @@ export default function TransformScreen() {
         fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name],
       });
 
-      const processableContacts: ProcessableContact[] = [];
+      const processable: ProcessableContact[] = [];
+      const international: InternationalContact[] = [];
 
       for (const contact of data) {
         if (contact.phoneNumbers && contact.phoneNumbers.length > 0) {
           for (const phone of contact.phoneNumbers) {
-            if (phone.number && isEligibleForTransformation(phone.number)) {
-              const newNumber = transformToInternational(phone.number, selectedCountry);
-              
-              // Only add if transformation actually changes the number
-              const cleanOld = phone.number.replace(/[^\d+]/g, '');
-              const cleanNew = newNumber.replace(/[^\d+]/g, '');
-              
-              if (cleanNew !== cleanOld) {
-                processableContacts.push({
+            if (phone.number) {
+              // Check if already international
+              if (isInternationalNumber(phone.number)) {
+                international.push({
                   id: contact.id || '',
                   name: contact.name || 'Sans nom',
-                  phoneNumberId: phone.id,
-                  originalNumber: phone.number,
-                  newNumber,
-                  selected: true,
+                  number: phone.number,
                 });
+              } else if (isEligibleForTransformation(phone.number)) {
+                const newNumber = transformToInternational(phone.number, selectedCountry);
+                
+                // Only add if transformation actually changes the number
+                const cleanOld = phone.number.replace(/[^\d+]/g, '');
+                const cleanNew = newNumber.replace(/[^\d+]/g, '');
+                
+                if (cleanNew !== cleanOld) {
+                  processable.push({
+                    id: contact.id || '',
+                    name: contact.name || 'Sans nom',
+                    phoneNumberId: phone.id,
+                    originalNumber: phone.number,
+                    newNumber,
+                    selected: true,
+                  });
+                }
               }
             }
           }
         }
       }
 
-      setContacts(processableContacts);
+      setEligibleContacts(processable);
+      setInternationalContacts(international);
       setAllSelected(true);
     } catch (error) {
       console.error('Error loading contacts:', error);
@@ -94,19 +115,19 @@ export default function TransformScreen() {
   };
 
   const toggleContact = (index: number) => {
-    const updated = [...contacts];
+    const updated = [...eligibleContacts];
     updated[index].selected = !updated[index].selected;
-    setContacts(updated);
+    setEligibleContacts(updated);
     setAllSelected(updated.every(c => c.selected));
   };
 
   const toggleAll = () => {
     const newValue = !allSelected;
-    setContacts(contacts.map(c => ({ ...c, selected: newValue })));
+    setEligibleContacts(eligibleContacts.map(c => ({ ...c, selected: newValue })));
     setAllSelected(newValue);
   };
 
-  const selectedCount = contacts.filter(c => c.selected).length;
+  const selectedCount = eligibleContacts.filter(c => c.selected).length;
 
   const handleTransform = async () => {
     if (selectedCount === 0) {
@@ -136,7 +157,7 @@ export default function TransformScreen() {
 
     try {
       const session = await processContactsInBatches(
-        contacts,
+        eligibleContacts,
         country,
         (p) => setProgress(p)
       );
@@ -146,26 +167,30 @@ export default function TransformScreen() {
 
       setIsProcessing(false);
       
-      Alert.alert(
-        t('transform.successTitle'),
-        t('transform.successMessage', { count: session.modificationsCount }),
-        [
-          {
-            text: t('common.ok'),
-            onPress: () => router.replace('/'),
-          },
-        ]
-      );
+      if (session.modificationsCount > 0) {
+        Alert.alert(
+          t('transform.successTitle'),
+          t('transform.successMessage', { count: session.modificationsCount }),
+          [
+            {
+              text: t('common.ok'),
+              onPress: () => router.replace('/'),
+            },
+          ]
+        );
+      } else {
+        Alert.alert(
+          t('common.error'),
+          'No contacts were modified. This may happen on web preview - please test on a real device.',
+          [{ text: t('common.ok') }]
+        );
+      }
     } catch (error) {
       console.error('Transformation error:', error);
       setIsProcessing(false);
       Alert.alert(t('common.error'), 'An error occurred during transformation.');
     }
   };
-
-  const renderContact = useCallback(({ item, index }: { item: ProcessableContact; index: number }) => (
-    <ContactCard contact={item} onToggle={() => toggleContact(index)} />
-  ), [contacts]);
 
   if (isLoading) {
     return (
@@ -196,53 +221,102 @@ export default function TransformScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      {/* Summary */}
-      <View style={styles.summary}>
-        <View style={styles.summaryLeft}>
-          <Text style={styles.summaryCount}>{selectedCount}</Text>
-          <Text style={styles.summaryLabel}>{t('transform.selected')} {contacts.length}</Text>
-        </View>
-        <TouchableOpacity style={styles.selectAllButton} onPress={toggleAll}>
-          <Ionicons 
-            name={allSelected ? 'checkbox' : 'square-outline'} 
-            size={24} 
-            color="#4CAF50" 
-          />
-          <Text style={styles.selectAllText}>
-            {allSelected ? t('transform.deselectAll') : t('transform.selectAll')}
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <ScrollView style={styles.scrollContainer}>
+        {/* Eligible Contacts Section */}
+        {eligibleContacts.length > 0 && (
+          <>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionTitleRow}>
+                <Ionicons name="swap-horizontal" size={20} color="#4CAF50" />
+                <Text style={styles.sectionTitle}>{t('transform.eligibleSection')}</Text>
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>{eligibleContacts.length}</Text>
+                </View>
+              </View>
+              
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryText}>
+                  <Text style={styles.summaryCount}>{selectedCount}</Text> {t('transform.selected')} {eligibleContacts.length}
+                </Text>
+                <TouchableOpacity style={styles.selectAllButton} onPress={toggleAll}>
+                  <Ionicons 
+                    name={allSelected ? 'checkbox' : 'square-outline'} 
+                    size={22} 
+                    color="#4CAF50" 
+                  />
+                  <Text style={styles.selectAllText}>
+                    {allSelected ? t('transform.deselectAll') : t('transform.selectAll')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
 
-      {/* Contact List */}
-      {contacts.length > 0 ? (
-        <View style={styles.listContainer}>
-          <FlashList
-            data={contacts}
-            renderItem={renderContact}
-            estimatedItemSize={100}
-            keyExtractor={(item, index) => `${item.id}-${item.originalNumber}-${index}`}
-          />
-        </View>
-      ) : (
-        <View style={styles.emptyContainer}>
-          <Ionicons name="checkmark-circle" size={64} color="#4CAF50" />
-          <Text style={styles.emptyTitle}>{t('transform.allDone')}</Text>
-          <Text style={styles.emptyText}>{t('transform.noEligible')}</Text>
-        </View>
-      )}
+            {eligibleContacts.map((contact, index) => (
+              <ContactCard 
+                key={`${contact.id}-${contact.originalNumber}-${index}`}
+                contact={contact} 
+                onToggle={() => toggleContact(index)} 
+              />
+            ))}
+          </>
+        )}
+
+        {/* International Contacts Section */}
+        {internationalContacts.length > 0 && (
+          <>
+            <TouchableOpacity 
+              style={styles.sectionHeaderCollapsible}
+              onPress={() => setShowInternational(!showInternational)}
+            >
+              <View style={styles.sectionTitleRow}>
+                <Ionicons name="checkmark-circle" size={20} color="#888" />
+                <Text style={styles.sectionTitleGray}>{t('transform.internationalSection')}</Text>
+                <View style={styles.badgeGray}>
+                  <Text style={styles.badgeTextGray}>{internationalContacts.length}</Text>
+                </View>
+              </View>
+              <Ionicons 
+                name={showInternational ? 'chevron-up' : 'chevron-down'} 
+                size={20} 
+                color="#666" 
+              />
+            </TouchableOpacity>
+
+            {showInternational && internationalContacts.map((contact, index) => (
+              <View key={`intl-${contact.id}-${index}`} style={styles.internationalCard}>
+                <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
+                <View style={styles.internationalContent}>
+                  <Text style={styles.internationalName} numberOfLines={1}>{contact.name}</Text>
+                  <Text style={styles.internationalNumber}>{contact.number}</Text>
+                </View>
+              </View>
+            ))}
+          </>
+        )}
+
+        {/* Empty State */}
+        {eligibleContacts.length === 0 && internationalContacts.length === 0 && (
+          <View style={styles.emptyContainer}>
+            <Ionicons name="checkmark-circle" size={64} color="#4CAF50" />
+            <Text style={styles.emptyTitle}>{t('transform.allDone')}</Text>
+            <Text style={styles.emptyText}>{t('transform.noEligible')}</Text>
+          </View>
+        )}
+
+        <View style={{ height: 100 }} />
+      </ScrollView>
 
       {/* Action Button */}
-      {contacts.length > 0 && (
+      {eligibleContacts.length > 0 && (
         <View style={styles.actionContainer}>
           <TouchableOpacity
             style={[styles.transformButton, selectedCount === 0 && styles.buttonDisabled]}
             onPress={handleTransform}
             disabled={selectedCount === 0}
           >
-            <Ionicons name="swap-horizontal" size={24} color="#fff" />
+            <Ionicons name="checkmark-done" size={24} color="#fff" />
             <Text style={styles.transformButtonText}>
-              {t('transform.transformButton', { count: selectedCount })}
+              {t('transform.transformButton')} ({selectedCount})
             </Text>
           </TouchableOpacity>
         </View>
@@ -301,29 +375,91 @@ const styles = StyleSheet.create({
     color: '#4CAF50',
     marginTop: 2,
   },
-  summary: {
+  scrollContainer: {
+    flex: 1,
+  },
+  sectionHeader: {
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    backgroundColor: '#1a1a1a',
+    marginTop: 8,
+    marginHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#333',
+    marginBottom: 8,
+  },
+  sectionHeaderCollapsible: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingVertical: 16,
     backgroundColor: '#1a1a1a',
-    borderBottomWidth: 1,
-    borderBottomColor: '#333',
+    marginTop: 16,
+    marginHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#333',
+    marginBottom: 8,
   },
-  summaryLeft: {
+  sectionTitleRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
   },
-  summaryCount: {
-    fontSize: 28,
-    fontWeight: '700',
+  sectionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
     color: '#4CAF50',
-    marginRight: 8,
+    marginLeft: 8,
   },
-  summaryLabel: {
+  sectionTitleGray: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#888',
+    marginLeft: 8,
+  },
+  badge: {
+    backgroundColor: 'rgba(76, 175, 80, 0.2)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginLeft: 10,
+  },
+  badgeText: {
+    color: '#4CAF50',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  badgeGray: {
+    backgroundColor: 'rgba(136, 136, 136, 0.2)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginLeft: 10,
+  },
+  badgeTextGray: {
+    color: '#888',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#333',
+  },
+  summaryText: {
     fontSize: 14,
     color: '#888',
+  },
+  summaryCount: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#4CAF50',
   },
   selectAllButton: {
     flexDirection: 'row',
@@ -336,14 +472,38 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 6,
   },
-  listContainer: {
+  internationalCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1a1a1a',
+    borderRadius: 10,
+    padding: 14,
+    marginVertical: 4,
+    marginHorizontal: 16,
+    borderWidth: 1,
+    borderColor: '#333',
+  },
+  internationalContent: {
     flex: 1,
+    marginLeft: 12,
+  },
+  internationalName: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#fff',
+  },
+  internationalNumber: {
+    fontSize: 14,
+    color: '#4CAF50',
+    marginTop: 2,
+    fontFamily: 'monospace',
   },
   emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 40,
+    marginTop: 60,
   },
   emptyTitle: {
     fontSize: 18,
@@ -360,6 +520,10 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   actionContainer: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
     padding: 16,
     backgroundColor: '#0c0c0c',
     borderTopWidth: 1,

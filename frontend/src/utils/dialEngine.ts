@@ -229,12 +229,22 @@ export function isEligibleForTransformation(phone: string): boolean {
   return true;
 }
 
+// Get sorted countries list alphabetically
+export function getSortedCountries(language: string = 'en'): CountryData[] {
+  return [...COUNTRIES].sort((a, b) => {
+    const nameA = language === 'fr' && a.localName ? a.localName : a.name;
+    const nameB = language === 'fr' && b.localName ? b.localName : b.name;
+    return nameA.localeCompare(nameB, language);
+  });
+}
+
 // Search countries by name, local name, or dial code
 export function searchCountries(query: string, language: string = 'fr'): CountryData[] {
+  const sortedCountries = getSortedCountries(language);
   const lowerQuery = query.toLowerCase().trim();
-  if (!lowerQuery) return COUNTRIES;
+  if (!lowerQuery) return sortedCountries;
   
-  return COUNTRIES.filter(country => {
+  return sortedCountries.filter(country => {
     const nameMatch = country.name.toLowerCase().includes(lowerQuery);
     const localNameMatch = country.localName?.toLowerCase().includes(lowerQuery) || false;
     const dialCodeMatch = country.dialCode.includes(lowerQuery);

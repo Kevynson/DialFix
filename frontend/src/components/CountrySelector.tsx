@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
-import { CountryData, COUNTRIES, searchCountries, getCountryName } from '../utils/dialEngine';
+import { CountryData, searchCountries, getCountryName } from '../utils/dialEngine';
 
 interface CountrySelectorProps {
   visible: boolean;
@@ -30,6 +30,8 @@ export default function CountrySelector({
 }: CountrySelectorProps) {
   const { t, i18n } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
+  
+  // Get sorted and filtered countries
   const filteredCountries = searchCountries(searchQuery, i18n.language);
 
   const handleSelect = (country: CountryData) => {

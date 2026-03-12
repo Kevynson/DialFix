@@ -14,12 +14,12 @@ import { useRouter } from 'expo-router';
 import * as Contacts from 'expo-contacts';
 import * as Localization from 'expo-localization';
 import { Ionicons } from '@expo/vector-icons';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
 import CountrySelector from '../src/components/CountrySelector';
-import { CountryData, COUNTRIES, detectCountryFromLocale } from '../src/utils/dialEngine';
+import { CountryData, COUNTRIES, detectCountryFromLocale, getSortedCountries } from '../src/utils/dialEngine';
 
-const SELECTED_COUNTRY_KEY = 'dialfix_selected_country';
+// Simple in-memory storage for web compatibility
+let selectedCountryCache: string | null = null;
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -36,10 +36,9 @@ export default function HomeScreen() {
 
   const initializeApp = async () => {
     try {
-      // Load saved country preference
-      const savedCountryCode = await AsyncStorage.getItem(SELECTED_COUNTRY_KEY);
-      if (savedCountryCode) {
-        const country = COUNTRIES.find(c => c.code === savedCountryCode);
+      // Load saved country preference from cache
+      if (selectedCountryCache) {
+        const country = COUNTRIES.find(c => c.code === selectedCountryCache);
         if (country) setSelectedCountry(country);
       } else {
         // Auto-detect country based on device locale
@@ -48,19 +47,30 @@ export default function HomeScreen() {
           const detectedCountry = detectCountryFromLocale(locales[0].languageCode || 'fr');
           if (detectedCountry) {
             setSelectedCountry(detectedCountry);
+            selectedCountryCache = detectedCountry.code;
           } else {
             // Default to France
-            setSelectedCountry(COUNTRIES.find(c => c.code === 'FR') || null);
+            const defaultCountry = COUNTRIES.find(c => c.code === 'FR');
+            if (defaultCountry) {
+              setSelectedCountry(defaultCountry);
+              selectedCountryCache = defaultCountry.code;
+            }
           }
         }
       }
 
       // Check permissions
-      const { status } = await Contacts.getPermissionsAsync();
-      setHasPermission(status === 'granted');
-      
-      if (status === 'granted') {
-        await loadContactsCount();
+      try {
+        const { status } = await Contacts.getPermissionsAsync();
+        setHasPermission(status === 'granted');
+        
+        if (status === 'granted') {
+          await loadContactsCount();
+        }
+      } catch (e) {
+        // Web platform doesn't support contacts
+        console.log('Contacts not available on this platform');
+        setHasPermission(false);
       }
     } catch (error) {
       console.error('Error initializing:', error);
@@ -100,12 +110,12 @@ export default function HomeScreen() {
     }
   };
 
-  const handleCountrySelect = async (country: CountryData) => {
+  const handleCountrySelect = (country: CountryData) => {
     setSelectedCountry(country);
-    await AsyncStorage.setItem(SELECTED_COUNTRY_KEY, country.code);
+    selectedCountryCache = country.code;
   };
 
-  const handleStartTransform = () => {
+  const handleViewContacts = () => {
     if (!hasPermission) {
       requestPermission();
       return;
@@ -205,11 +215,11 @@ export default function HomeScreen() {
         <View style={styles.actions}>
           <TouchableOpacity
             style={[styles.primaryButton, !hasPermission && styles.buttonDisabled]}
-            onPress={handleStartTransform}
+            onPress={handleViewContacts}
           >
-            <Ionicons name="swap-horizontal" size={24} color="#fff" />
+            <Ionicons name="eye" size={24} color="#fff" />
             <Text style={styles.primaryButtonText}>
-              {hasPermission ? t('home.transformButton') : t('home.authorizeButton')}
+              {hasPermission ? t('home.viewButton') : t('home.authorizeButton')}
             </Text>
           </TouchableOpacity>
 
