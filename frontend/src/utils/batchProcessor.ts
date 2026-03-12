@@ -10,6 +10,7 @@ export interface BatchProgress {
   failed: number;
   currentContact?: string;
   isComplete: boolean;
+  errorMessage?: string;
 }
 
 export interface ProcessableContact {
@@ -40,6 +41,9 @@ export async function processContactsInBatches(
   const modifications: ContactModification[] = [];
   let successful = 0;
   let failed = 0;
+  let lastError = '';
+  
+  console.log(`Starting transformation for ${total} contacts`);
   
   // Initial progress
   onProgress({
@@ -56,6 +60,8 @@ export async function processContactsInBatches(
     
     for (const contact of batch) {
       try {
+        console.log(`Processing contact: ${contact.name} (${contact.id})`);
+        
         // Update progress with current contact
         onProgress({
           total,
@@ -67,40 +73,70 @@ export async function processContactsInBatches(
         });
         
         // Fetch the full contact to update
-        const fullContact = await Contacts.getContactByIdAsync(contact.id);
+        const fullContact = await Contacts.getContactByIdAsync(contact.id, [
+          Contacts.Fields.ID,
+          Contacts.Fields.Name,
+          Contacts.Fields.PhoneNumbers,
+        ]);
         
-        if (fullContact && fullContact.phoneNumbers) {
+        console.log(`Full contact fetched:`, fullContact ? 'yes' : 'no');
+        
+        if (fullContact && fullContact.phoneNumbers && fullContact.phoneNumbers.length > 0) {
           // Find and update the specific phone number
+          let numberFound = false;
           const updatedPhoneNumbers = fullContact.phoneNumbers.map(phone => {
-            const cleanedPhone = phone.number?.replace(/[^\d+]/g, '') || '';
+            const cleanedPhone = (phone.number || '').replace(/[^\d+]/g, '');
             const cleanedOriginal = contact.originalNumber.replace(/[^\d+]/g, '');
             
-            if (phone.number === contact.originalNumber || cleanedPhone === cleanedOriginal) {
-              return { ...phone, number: contact.newNumber };
+            console.log(`Comparing: "${cleanedPhone}" vs "${cleanedOriginal}"`);
+            
+            if (cleanedPhone === cleanedOriginal || phone.number === contact.originalNumber) {
+              console.log(`Match found! Updating to: ${contact.newNumber}`);
+              numberFound = true;
+              return { 
+                ...phone, 
+                number: contact.newNumber 
+              };
             }
             return phone;
           });
           
-          // Update the contact
-          await Contacts.updateContactAsync({
-            ...fullContact,
-            phoneNumbers: updatedPhoneNumbers
-          });
-          
-          // Record successful modification
-          modifications.push({
-            contactId: contact.id,
-            contactName: contact.name,
-            oldNumber: contact.originalNumber,
-            newNumber: contact.newNumber
-          });
-          
-          successful++;
+          if (numberFound) {
+            // Create update object with required id
+            const updateData: Contacts.Contact = {
+              id: fullContact.id,
+              [Contacts.Fields.PhoneNumbers]: updatedPhoneNumbers,
+            };
+            
+            console.log(`Updating contact with data:`, JSON.stringify(updateData));
+            
+            // Update the contact
+            const result = await Contacts.updateContactAsync(updateData);
+            console.log(`Update result:`, result);
+            
+            // Record successful modification
+            modifications.push({
+              contactId: contact.id,
+              contactName: contact.name,
+              oldNumber: contact.originalNumber,
+              newNumber: contact.newNumber
+            });
+            
+            successful++;
+            console.log(`Successfully updated: ${contact.name}`);
+          } else {
+            console.log(`Number not found in contact: ${contact.originalNumber}`);
+            lastError = `Number ${contact.originalNumber} not found in ${contact.name}`;
+            failed++;
+          }
         } else {
+          console.log(`Contact not found or has no phone numbers: ${contact.id}`);
+          lastError = `Contact ${contact.name} not found or has no numbers`;
           failed++;
         }
-      } catch (error) {
+      } catch (error: any) {
         console.error('Failed to update contact:', contact.name, error);
+        lastError = error.message || 'Unknown error';
         failed++;
       }
     }
@@ -111,7 +147,9 @@ export async function processContactsInBatches(
     }
   }
   
-  // Create and save session
+  console.log(`Transformation complete: ${successful} successful, ${failed} failed`);
+  
+  // Create session
   const session: Session = {
     id: generateSessionId(),
     date: new Date().toISOString(),
@@ -122,10 +160,13 @@ export async function processContactsInBatches(
   };
   
   // Save session to history
-  try {
-    await saveSession(session);
-  } catch (e) {
-    console.error('Failed to save session:', e);
+  if (modifications.length > 0) {
+    try {
+      await saveSession(session);
+      console.log('Session saved successfully');
+    } catch (e) {
+      console.error('Failed to save session:', e);
+    }
   }
   
   // Final progress
@@ -134,7 +175,8 @@ export async function processContactsInBatches(
     processed: total,
     successful,
     failed,
-    isComplete: true
+    isComplete: true,
+    errorMessage: failed > 0 ? lastError : undefined
   });
   
   return session;
@@ -148,6 +190,8 @@ export async function restoreFromSession(
   const total = session.modifications.length;
   let successful = 0;
   let failed = 0;
+  
+  console.log(`Starting restoration for ${total} contacts`);
   
   onProgress({
     total,
@@ -171,26 +215,33 @@ export async function restoreFromSession(
           isComplete: false
         });
         
-        const fullContact = await Contacts.getContactByIdAsync(mod.contactId);
+        const fullContact = await Contacts.getContactByIdAsync(mod.contactId, [
+          Contacts.Fields.ID,
+          Contacts.Fields.PhoneNumbers,
+        ]);
         
         if (fullContact && fullContact.phoneNumbers) {
-          // Reverse the transformation: newNumber -> oldNumber
+          let numberFound = false;
           const updatedPhoneNumbers = fullContact.phoneNumbers.map(phone => {
-            const cleanedPhone = phone.number?.replace(/[^\d+]/g, '') || '';
+            const cleanedPhone = (phone.number || '').replace(/[^\d+]/g, '');
             const cleanedNew = mod.newNumber.replace(/[^\d+]/g, '');
             
-            if (phone.number === mod.newNumber || cleanedPhone === cleanedNew) {
+            if (cleanedPhone === cleanedNew || phone.number === mod.newNumber) {
+              numberFound = true;
               return { ...phone, number: mod.oldNumber };
             }
             return phone;
           });
           
-          await Contacts.updateContactAsync({
-            ...fullContact,
-            phoneNumbers: updatedPhoneNumbers
-          });
-          
-          successful++;
+          if (numberFound) {
+            await Contacts.updateContactAsync({
+              id: fullContact.id,
+              [Contacts.Fields.PhoneNumbers]: updatedPhoneNumbers,
+            });
+            successful++;
+          } else {
+            failed++;
+          }
         } else {
           failed++;
         }
@@ -214,4 +265,27 @@ export async function restoreFromSession(
   });
   
   return { successful, failed };
+}
+
+// Manual backup function - saves current state without modifying contacts
+export async function createManualBackup(
+  contacts: ProcessableContact[],
+  country: CountryData
+): Promise<Session> {
+  const session: Session = {
+    id: generateSessionId(),
+    date: new Date().toISOString(),
+    country: country.name,
+    countryCode: country.code,
+    modificationsCount: contacts.length,
+    modifications: contacts.map(c => ({
+      contactId: c.id,
+      contactName: c.name,
+      oldNumber: c.originalNumber,
+      newNumber: c.newNumber
+    }))
+  };
+  
+  await saveSession(session);
+  return session;
 }

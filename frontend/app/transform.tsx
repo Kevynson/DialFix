@@ -9,7 +9,6 @@ import {
   StatusBar,
   Alert,
   ActivityIndicator,
-  SectionList,
   ScrollView,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -24,9 +23,13 @@ import {
   transformToInternational, 
   isEligibleForTransformation,
   isInternationalNumber,
-  getCountryName 
 } from '../src/utils/dialEngine';
-import { ProcessableContact, processContactsInBatches, BatchProgress } from '../src/utils/batchProcessor';
+import { 
+  ProcessableContact, 
+  processContactsInBatches, 
+  createManualBackup,
+  BatchProgress 
+} from '../src/utils/batchProcessor';
 
 interface InternationalContact {
   id: string;
@@ -36,17 +39,16 @@ interface InternationalContact {
 
 export default function TransformScreen() {
   const router = useRouter();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { countryCode } = useLocalSearchParams<{ countryCode: string }>();
   
   const [country, setCountry] = useState<CountryData | null>(null);
   const [eligibleContacts, setEligibleContacts] = useState<ProcessableContact[]>([]);
   const [internationalContacts, setInternationalContacts] = useState<InternationalContact[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [allSelected, setAllSelected] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState<BatchProgress | null>(null);
-  const [showInternational, setShowInternational] = useState(false);
+  const [showInternational, setShowInternational] = useState(true); // Show by default
 
   useEffect(() => {
     const foundCountry = COUNTRIES.find(c => c.code === countryCode);
@@ -62,9 +64,18 @@ export default function TransformScreen() {
   const loadContacts = async (selectedCountry: CountryData) => {
     try {
       setIsLoading(true);
+      
+      console.log('Loading contacts...');
+      
       const { data } = await Contacts.getContactsAsync({
-        fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name],
+        fields: [
+          Contacts.Fields.ID,
+          Contacts.Fields.Name,
+          Contacts.Fields.PhoneNumbers,
+        ],
       });
+
+      console.log(`Loaded ${data.length} contacts`);
 
       const processable: ProcessableContact[] = [];
       const international: InternationalContact[] = [];
@@ -73,28 +84,27 @@ export default function TransformScreen() {
         if (contact.phoneNumbers && contact.phoneNumbers.length > 0) {
           for (const phone of contact.phoneNumbers) {
             if (phone.number) {
+              const cleanNumber = phone.number.replace(/[^\d+]/g, '');
+              
               // Check if already international
-              if (isInternationalNumber(phone.number)) {
+              if (isInternationalNumber(cleanNumber)) {
                 international.push({
                   id: contact.id || '',
                   name: contact.name || 'Sans nom',
                   number: phone.number,
                 });
-              } else if (isEligibleForTransformation(phone.number)) {
-                const newNumber = transformToInternational(phone.number, selectedCountry);
+              } else if (isEligibleForTransformation(cleanNumber)) {
+                const newNumber = transformToInternational(cleanNumber, selectedCountry);
                 
                 // Only add if transformation actually changes the number
-                const cleanOld = phone.number.replace(/[^\d+]/g, '');
-                const cleanNew = newNumber.replace(/[^\d+]/g, '');
-                
-                if (cleanNew !== cleanOld) {
+                if (newNumber !== cleanNumber) {
                   processable.push({
                     id: contact.id || '',
                     name: contact.name || 'Sans nom',
                     phoneNumberId: phone.id,
                     originalNumber: phone.number,
                     newNumber,
-                    selected: true,
+                    selected: true, // Selected by default
                   });
                 }
               }
@@ -103,31 +113,59 @@ export default function TransformScreen() {
         }
       }
 
+      console.log(`Found ${processable.length} eligible, ${international.length} international`);
+
       setEligibleContacts(processable);
       setInternationalContacts(international);
-      setAllSelected(true);
     } catch (error) {
       console.error('Error loading contacts:', error);
-      Alert.alert(t('common.error'), 'Unable to load contacts');
+      Alert.alert(t('common.error'), 'Unable to load contacts: ' + (error as Error).message);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const toggleContact = (index: number) => {
-    const updated = [...eligibleContacts];
-    updated[index].selected = !updated[index].selected;
-    setEligibleContacts(updated);
-    setAllSelected(updated.every(c => c.selected));
-  };
+  // Toggle individual contact selection
+  const toggleContact = useCallback((index: number) => {
+    setEligibleContacts(prev => {
+      const newContacts = [...prev];
+      newContacts[index] = {
+        ...newContacts[index],
+        selected: !newContacts[index].selected
+      };
+      return newContacts;
+    });
+  }, []);
 
-  const toggleAll = () => {
-    const newValue = !allSelected;
-    setEligibleContacts(eligibleContacts.map(c => ({ ...c, selected: newValue })));
-    setAllSelected(newValue);
-  };
-
+  // Check if all are selected
+  const allSelected = eligibleContacts.length > 0 && eligibleContacts.every(c => c.selected);
   const selectedCount = eligibleContacts.filter(c => c.selected).length;
+
+  // Toggle all contacts
+  const toggleAll = useCallback(() => {
+    const newValue = !allSelected;
+    setEligibleContacts(prev => prev.map(c => ({ ...c, selected: newValue })));
+  }, [allSelected]);
+
+  // Manual backup
+  const handleManualBackup = async () => {
+    if (!country || eligibleContacts.length === 0) {
+      Alert.alert(t('common.error'), 'No contacts to backup');
+      return;
+    }
+
+    try {
+      const session = await createManualBackup(eligibleContacts, country);
+      Alert.alert(
+        'Backup Created',
+        `${session.modificationsCount} contacts saved to history.\nYou can restore them later from the History screen.`,
+        [{ text: t('common.ok') }]
+      );
+    } catch (error) {
+      console.error('Backup error:', error);
+      Alert.alert(t('common.error'), 'Failed to create backup: ' + (error as Error).message);
+    }
+  };
 
   const handleTransform = async () => {
     if (selectedCount === 0) {
@@ -156,11 +194,18 @@ export default function TransformScreen() {
     setProgress(null);
 
     try {
+      console.log('Starting transformation...');
+      
       const session = await processContactsInBatches(
         eligibleContacts,
         country,
-        (p) => setProgress(p)
+        (p) => {
+          console.log('Progress:', p);
+          setProgress(p);
+        }
       );
+
+      console.log('Transformation finished:', session);
 
       // Wait a moment to show completion
       await new Promise(resolve => setTimeout(resolve, 1500));
@@ -179,18 +224,28 @@ export default function TransformScreen() {
           ]
         );
       } else {
+        const errorMsg = progress?.errorMessage || 'Unknown error';
         Alert.alert(
           t('common.error'),
-          'No contacts were modified. This may happen on web preview - please test on a real device.',
+          `No contacts were modified.\n\nError: ${errorMsg}\n\nPlease check that DialFix has write access to your contacts.`,
           [{ text: t('common.ok') }]
         );
       }
     } catch (error) {
       console.error('Transformation error:', error);
       setIsProcessing(false);
-      Alert.alert(t('common.error'), 'An error occurred during transformation.');
+      Alert.alert(t('common.error'), 'Transformation failed: ' + (error as Error).message);
     }
   };
+
+  // Render contact card with proper key and toggle
+  const renderContactCard = useCallback((contact: ProcessableContact, index: number) => (
+    <ContactCard 
+      key={`contact-${contact.id}-${index}`}
+      contact={contact} 
+      onToggle={() => toggleContact(index)} 
+    />
+  ), [toggleContact]);
 
   if (isLoading) {
     return (
@@ -218,10 +273,13 @@ export default function TransformScreen() {
             </Text>
           )}
         </View>
-        <View style={{ width: 40 }} />
+        {/* Manual backup button */}
+        <TouchableOpacity onPress={handleManualBackup} style={styles.backupButton}>
+          <Ionicons name="save-outline" size={24} color="#4CAF50" />
+        </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.scrollContainer}>
+      <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
         {/* Eligible Contacts Section */}
         {eligibleContacts.length > 0 && (
           <>
@@ -251,17 +309,12 @@ export default function TransformScreen() {
               </View>
             </View>
 
-            {eligibleContacts.map((contact, index) => (
-              <ContactCard 
-                key={`${contact.id}-${contact.originalNumber}-${index}`}
-                contact={contact} 
-                onToggle={() => toggleContact(index)} 
-              />
-            ))}
+            {/* Individual contact cards */}
+            {eligibleContacts.map((contact, index) => renderContactCard(contact, index))}
           </>
         )}
 
-        {/* International Contacts Section */}
+        {/* International Contacts Section - Visible by default */}
         {internationalContacts.length > 0 && (
           <>
             <TouchableOpacity 
@@ -303,7 +356,7 @@ export default function TransformScreen() {
           </View>
         )}
 
-        <View style={{ height: 100 }} />
+        <View style={{ height: 120 }} />
       </ScrollView>
 
       {/* Action Button */}
@@ -357,8 +410,8 @@ const styles = StyleSheet.create({
     borderBottomColor: '#222',
   },
   backButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -374,6 +427,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#4CAF50',
     marginTop: 2,
+  },
+  backupButton: {
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   scrollContainer: {
     flex: 1,
@@ -464,7 +523,8 @@ const styles = StyleSheet.create({
   selectAllButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
   },
   selectAllText: {
     color: '#4CAF50',

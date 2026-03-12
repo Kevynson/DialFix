@@ -16,9 +16,13 @@ export default function ContactCard({ contact, onToggle }: ContactCardProps) {
     <TouchableOpacity 
       style={[styles.card, contact.selected && styles.cardSelected]}
       onPress={onToggle}
-      activeOpacity={0.7}
+      activeOpacity={0.6}
     >
-      <View style={styles.checkbox}>
+      <TouchableOpacity 
+        style={styles.checkbox}
+        onPress={onToggle}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      >
         {contact.selected ? (
           <View style={styles.checkboxChecked}>
             <Ionicons name="checkmark" size={16} color="#fff" />
@@ -26,7 +30,7 @@ export default function ContactCard({ contact, onToggle }: ContactCardProps) {
         ) : (
           <View style={styles.checkboxUnchecked} />
         )}
-      </View>
+      </TouchableOpacity>
       
       <View style={styles.content}>
         <Text style={styles.name} numberOfLines={1}>{contact.name}</Text>
@@ -60,7 +64,7 @@ const styles = StyleSheet.create({
     marginVertical: 6,
     marginHorizontal: 16,
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: '#333',
   },
   cardSelected: {
@@ -69,18 +73,19 @@ const styles = StyleSheet.create({
   },
   checkbox: {
     marginRight: 14,
+    padding: 4,
   },
   checkboxUnchecked: {
-    width: 24,
-    height: 24,
+    width: 26,
+    height: 26,
     borderRadius: 6,
     borderWidth: 2,
     borderColor: '#666',
     backgroundColor: 'transparent',
   },
   checkboxChecked: {
-    width: 24,
-    height: 24,
+    width: 26,
+    height: 26,
     borderRadius: 6,
     backgroundColor: '#4CAF50',
     justifyContent: 'center',

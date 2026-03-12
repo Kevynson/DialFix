@@ -1,6 +1,5 @@
 // History Manager - Time Machine functionality for DialFix
-// Using legacy expo-file-system API for compatibility
-import * as FileSystem from 'expo-file-system/legacy';
+import * as FileSystem from 'expo-file-system';
 
 export interface ContactModification {
   contactId: string;
