@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { ProcessableContact } from '../utils/batchProcessor';
 
 interface ContactCardProps {
@@ -9,6 +10,8 @@ interface ContactCardProps {
 }
 
 export default function ContactCard({ contact, onToggle }: ContactCardProps) {
+  const { t } = useTranslation();
+  
   return (
     <TouchableOpacity 
       style={[styles.card, contact.selected && styles.cardSelected]}
@@ -30,7 +33,7 @@ export default function ContactCard({ contact, onToggle }: ContactCardProps) {
         
         <View style={styles.numbersContainer}>
           <View style={styles.numberRow}>
-            <Text style={styles.label}>Avant:</Text>
+            <Text style={styles.label}>{t('contact.before')}:</Text>
             <Text style={styles.oldNumber}>{contact.originalNumber}</Text>
           </View>
           
@@ -39,7 +42,7 @@ export default function ContactCard({ contact, onToggle }: ContactCardProps) {
           </View>
           
           <View style={styles.numberRow}>
-            <Text style={styles.label}>Après:</Text>
+            <Text style={styles.label}>{t('contact.after')}:</Text>
             <Text style={styles.newNumber}>{contact.newNumber}</Text>
           </View>
         </View>

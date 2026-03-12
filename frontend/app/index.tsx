@@ -12,15 +12,18 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Contacts from 'expo-contacts';
+import * as Localization from 'expo-localization';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTranslation } from 'react-i18next';
 import CountrySelector from '../src/components/CountrySelector';
-import { CountryData, COUNTRIES } from '../src/utils/dialEngine';
+import { CountryData, COUNTRIES, detectCountryFromLocale } from '../src/utils/dialEngine';
 
 const SELECTED_COUNTRY_KEY = 'dialfix_selected_country';
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { t, i18n } = useTranslation();
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedCountry, setSelectedCountry] = useState<CountryData | null>(null);
@@ -39,8 +42,17 @@ export default function HomeScreen() {
         const country = COUNTRIES.find(c => c.code === savedCountryCode);
         if (country) setSelectedCountry(country);
       } else {
-        // Default to France
-        setSelectedCountry(COUNTRIES.find(c => c.code === 'FR') || null);
+        // Auto-detect country based on device locale
+        const locales = Localization.getLocales();
+        if (locales && locales.length > 0) {
+          const detectedCountry = detectCountryFromLocale(locales[0].languageCode || 'fr');
+          if (detectedCountry) {
+            setSelectedCountry(detectedCountry);
+          } else {
+            // Default to France
+            setSelectedCountry(COUNTRIES.find(c => c.code === 'FR') || null);
+          }
+        }
       }
 
       // Check permissions
@@ -77,14 +89,14 @@ export default function HomeScreen() {
         await loadContactsCount();
       } else {
         Alert.alert(
-          'Permission requise',
-          'DialFix nécessite l\'accès à vos contacts pour fonctionner. Veuillez autoriser l\'accès dans les paramètres.',
-          [{ text: 'OK' }]
+          t('common.permissionRequired'),
+          t('common.permissionDenied'),
+          [{ text: t('common.ok') }]
         );
       }
     } catch (error) {
       console.error('Error requesting permission:', error);
-      Alert.alert('Erreur', 'Impossible de demander les permissions.');
+      Alert.alert(t('common.error'), t('common.permissionDenied'));
     }
   };
 
@@ -100,7 +112,7 @@ export default function HomeScreen() {
     }
     
     if (!selectedCountry) {
-      Alert.alert('Pays requis', 'Veuillez sélectionner un pays de destination.');
+      Alert.alert(t('common.countryRequired'), t('common.selectCountryFirst'));
       return;
     }
 
@@ -110,12 +122,20 @@ export default function HomeScreen() {
     });
   };
 
+  // Get display name based on current language
+  const getDisplayName = (country: CountryData): string => {
+    if (i18n.language === 'fr' && country.localName) {
+      return country.localName;
+    }
+    return country.name;
+  };
+
   if (isLoading) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#4CAF50" />
-          <Text style={styles.loadingText}>Chargement...</Text>
+          <Text style={styles.loadingText}>{t('common.loading')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -129,15 +149,15 @@ export default function HomeScreen() {
           <View style={styles.logoContainer}>
             <Ionicons name="globe-outline" size={48} color="#4CAF50" />
           </View>
-          <Text style={styles.title}>DialFix</Text>
-          <Text style={styles.subtitle}>Internationalisez vos contacts en un clic</Text>
+          <Text style={styles.title}>{t('app.name')}</Text>
+          <Text style={styles.subtitle}>{t('app.tagline')}</Text>
         </View>
 
         {/* Permission Status */}
         {hasPermission === false && (
           <TouchableOpacity style={styles.permissionBanner} onPress={requestPermission}>
             <Ionicons name="lock-closed" size={24} color="#ff9800" />
-            <Text style={styles.permissionText}>Appuyez pour autoriser l'accès aux contacts</Text>
+            <Text style={styles.permissionText}>{t('home.permissionBanner')}</Text>
           </TouchableOpacity>
         )}
 
@@ -147,15 +167,15 @@ export default function HomeScreen() {
           onPress={() => setCountrySelectorVisible(true)}
         >
           <View style={styles.countrySelectorLeft}>
-            <Text style={styles.countrySelectorLabel}>Pays de destination</Text>
+            <Text style={styles.countrySelectorLabel}>{t('home.countryLabel')}</Text>
             {selectedCountry ? (
               <View style={styles.selectedCountry}>
                 <Text style={styles.countryFlag}>{selectedCountry.flag}</Text>
-                <Text style={styles.countryName}>{selectedCountry.name}</Text>
+                <Text style={styles.countryName}>{getDisplayName(selectedCountry)}</Text>
                 <Text style={styles.countryDialCode}>{selectedCountry.dialCode}</Text>
               </View>
             ) : (
-              <Text style={styles.noCountryText}>Sélectionner un pays</Text>
+              <Text style={styles.noCountryText}>{t('home.selectCountry')}</Text>
             )}
           </View>
           <Ionicons name="chevron-forward" size={24} color="#888" />
@@ -167,7 +187,7 @@ export default function HomeScreen() {
             <View style={styles.statCard}>
               <Ionicons name="people" size={32} color="#4CAF50" />
               <Text style={styles.statValue}>{contactsCount}</Text>
-              <Text style={styles.statLabel}>Contacts</Text>
+              <Text style={styles.statLabel}>{t('home.contacts')}</Text>
             </View>
           </View>
         )}
@@ -176,8 +196,8 @@ export default function HomeScreen() {
         <View style={styles.infoCard}>
           <Ionicons name="shield-checkmark" size={24} color="#4CAF50" />
           <View style={styles.infoContent}>
-            <Text style={styles.infoTitle}>100% Sécurisé</Text>
-            <Text style={styles.infoText}>Vos données restent sur votre appareil. Aucune information n'est envoyée à un serveur externe.</Text>
+            <Text style={styles.infoTitle}>{t('home.secureTitle')}</Text>
+            <Text style={styles.infoText}>{t('home.secureText')}</Text>
           </View>
         </View>
 
@@ -189,7 +209,7 @@ export default function HomeScreen() {
           >
             <Ionicons name="swap-horizontal" size={24} color="#fff" />
             <Text style={styles.primaryButtonText}>
-              {hasPermission ? 'Transformer les contacts' : 'Autoriser l\'accès'}
+              {hasPermission ? t('home.transformButton') : t('home.authorizeButton')}
             </Text>
           </TouchableOpacity>
 
@@ -198,7 +218,7 @@ export default function HomeScreen() {
             onPress={() => router.push('/history')}
           >
             <Ionicons name="time" size={22} color="#4CAF50" />
-            <Text style={styles.secondaryButtonText}>Historique</Text>
+            <Text style={styles.secondaryButtonText}>{t('home.historyButton')}</Text>
           </TouchableOpacity>
         </View>
       </View>

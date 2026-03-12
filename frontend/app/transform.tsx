@@ -14,18 +14,21 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
 import * as Contacts from 'expo-contacts';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import ContactCard from '../src/components/ContactCard';
 import ProgressModal from '../src/components/ProgressModal';
 import { 
   CountryData, 
   COUNTRIES, 
   transformToInternational, 
-  isEligibleForTransformation 
+  isEligibleForTransformation,
+  getCountryName 
 } from '../src/utils/dialEngine';
 import { ProcessableContact, processContactsInBatches, BatchProgress } from '../src/utils/batchProcessor';
 
 export default function TransformScreen() {
   const router = useRouter();
+  const { t, i18n } = useTranslation();
   const { countryCode } = useLocalSearchParams<{ countryCode: string }>();
   
   const [country, setCountry] = useState<CountryData | null>(null);
@@ -41,7 +44,7 @@ export default function TransformScreen() {
       setCountry(foundCountry);
       loadContacts(foundCountry);
     } else {
-      Alert.alert('Erreur', 'Pays non trouvé');
+      Alert.alert(t('common.error'), 'Country not found');
       router.back();
     }
   }, [countryCode]);
@@ -62,7 +65,10 @@ export default function TransformScreen() {
               const newNumber = transformToInternational(phone.number, selectedCountry);
               
               // Only add if transformation actually changes the number
-              if (newNumber !== phone.number.replace(/[^\d+]/g, '')) {
+              const cleanOld = phone.number.replace(/[^\d+]/g, '');
+              const cleanNew = newNumber.replace(/[^\d+]/g, '');
+              
+              if (cleanNew !== cleanOld) {
                 processableContacts.push({
                   id: contact.id || '',
                   name: contact.name || 'Sans nom',
@@ -81,7 +87,7 @@ export default function TransformScreen() {
       setAllSelected(true);
     } catch (error) {
       console.error('Error loading contacts:', error);
-      Alert.alert('Erreur', 'Impossible de charger les contacts.');
+      Alert.alert(t('common.error'), 'Unable to load contacts');
     } finally {
       setIsLoading(false);
     }
@@ -104,17 +110,17 @@ export default function TransformScreen() {
 
   const handleTransform = async () => {
     if (selectedCount === 0) {
-      Alert.alert('Aucune sélection', 'Veuillez sélectionner au moins un contact.');
+      Alert.alert(t('common.noSelection'), t('common.selectAtLeastOne'));
       return;
     }
 
     Alert.alert(
-      'Confirmer la transformation',
-      `Vous êtes sur le point de transformer ${selectedCount} numéro(s) vers le format international ${country?.dialCode}.\n\nCette action est réversible via l'historique.`,
+      t('transform.confirmTitle'),
+      t('transform.confirmMessage', { count: selectedCount, dialCode: country?.dialCode }),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('transform.cancel'), style: 'cancel' },
         {
-          text: 'Transformer',
+          text: t('transform.confirm'),
           style: 'default',
           onPress: executeTransformation,
         },
@@ -141,11 +147,11 @@ export default function TransformScreen() {
       setIsProcessing(false);
       
       Alert.alert(
-        'Transformation terminée',
-        `${session.modificationsCount} numéro(s) ont été transformés avec succès.\n\nUne sauvegarde a été créée dans l'historique pour permettre la restauration si nécessaire.`,
+        t('transform.successTitle'),
+        t('transform.successMessage', { count: session.modificationsCount }),
         [
           {
-            text: 'OK',
+            text: t('common.ok'),
             onPress: () => router.replace('/'),
           },
         ]
@@ -153,7 +159,7 @@ export default function TransformScreen() {
     } catch (error) {
       console.error('Transformation error:', error);
       setIsProcessing(false);
-      Alert.alert('Erreur', 'Une erreur est survenue lors de la transformation.');
+      Alert.alert(t('common.error'), 'An error occurred during transformation.');
     }
   };
 
@@ -166,7 +172,7 @@ export default function TransformScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#4CAF50" />
-          <Text style={styles.loadingText}>Analyse des contacts...</Text>
+          <Text style={styles.loadingText}>{t('transform.analyzing')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -180,7 +186,7 @@ export default function TransformScreen() {
           <Ionicons name="arrow-back" size={24} color="#fff" />
         </TouchableOpacity>
         <View style={styles.headerTitle}>
-          <Text style={styles.title}>Transformation</Text>
+          <Text style={styles.title}>{t('transform.title')}</Text>
           {country && (
             <Text style={styles.countryBadge}>
               {country.flag} {country.dialCode}
@@ -194,7 +200,7 @@ export default function TransformScreen() {
       <View style={styles.summary}>
         <View style={styles.summaryLeft}>
           <Text style={styles.summaryCount}>{selectedCount}</Text>
-          <Text style={styles.summaryLabel}>sélectionné(s) sur {contacts.length}</Text>
+          <Text style={styles.summaryLabel}>{t('transform.selected')} {contacts.length}</Text>
         </View>
         <TouchableOpacity style={styles.selectAllButton} onPress={toggleAll}>
           <Ionicons 
@@ -203,7 +209,7 @@ export default function TransformScreen() {
             color="#4CAF50" 
           />
           <Text style={styles.selectAllText}>
-            {allSelected ? 'Désélect. tout' : 'Sélect. tout'}
+            {allSelected ? t('transform.deselectAll') : t('transform.selectAll')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -221,10 +227,8 @@ export default function TransformScreen() {
       ) : (
         <View style={styles.emptyContainer}>
           <Ionicons name="checkmark-circle" size={64} color="#4CAF50" />
-          <Text style={styles.emptyTitle}>Tous vos contacts sont déjà en ordre !</Text>
-          <Text style={styles.emptyText}>
-            Aucun numéro local nécessitant une transformation n'a été trouvé.
-          </Text>
+          <Text style={styles.emptyTitle}>{t('transform.allDone')}</Text>
+          <Text style={styles.emptyText}>{t('transform.noEligible')}</Text>
         </View>
       )}
 
@@ -238,7 +242,7 @@ export default function TransformScreen() {
           >
             <Ionicons name="swap-horizontal" size={24} color="#fff" />
             <Text style={styles.transformButtonText}>
-              Transformer {selectedCount} numéro(s)
+              {t('transform.transformButton', { count: selectedCount })}
             </Text>
           </TouchableOpacity>
         </View>
@@ -247,7 +251,7 @@ export default function TransformScreen() {
       <ProgressModal 
         visible={isProcessing} 
         progress={progress}
-        title="Transformation en cours..."
+        title={t('progress.transforming')}
       />
     </SafeAreaView>
   );

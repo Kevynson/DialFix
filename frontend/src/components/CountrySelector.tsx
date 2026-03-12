@@ -12,7 +12,8 @@ import {
   StatusBar,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { CountryData, COUNTRIES, searchCountries } from '../utils/dialEngine';
+import { useTranslation } from 'react-i18next';
+import { CountryData, COUNTRIES, searchCountries, getCountryName } from '../utils/dialEngine';
 
 interface CountrySelectorProps {
   visible: boolean;
@@ -27,8 +28,9 @@ export default function CountrySelector({
   onSelect,
   onClose,
 }: CountrySelectorProps) {
+  const { t, i18n } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
-  const filteredCountries = searchCountries(searchQuery);
+  const filteredCountries = searchCountries(searchQuery, i18n.language);
 
   const handleSelect = (country: CountryData) => {
     onSelect(country);
@@ -46,7 +48,7 @@ export default function CountrySelector({
     >
       <Text style={styles.flag}>{item.flag}</Text>
       <View style={styles.countryInfo}>
-        <Text style={styles.countryName}>{item.name}</Text>
+        <Text style={styles.countryName}>{getCountryName(item, i18n.language)}</Text>
         <Text style={styles.dialCode}>{item.dialCode}</Text>
       </View>
       {selectedCountry?.code === item.code && (
@@ -64,7 +66,7 @@ export default function CountrySelector({
     >
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <Text style={styles.title}>Sélectionner un pays</Text>
+          <Text style={styles.title}>{t('countrySelector.title')}</Text>
           <TouchableOpacity onPress={onClose} style={styles.closeButton}>
             <Ionicons name="close" size={28} color="#fff" />
           </TouchableOpacity>
@@ -74,7 +76,7 @@ export default function CountrySelector({
           <Ionicons name="search" size={20} color="#888" style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Rechercher un pays..."
+            placeholder={t('countrySelector.search')}
             placeholderTextColor="#666"
             value={searchQuery}
             onChangeText={setSearchQuery}

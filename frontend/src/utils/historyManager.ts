@@ -1,5 +1,6 @@
 // History Manager - Time Machine functionality for DialFix
-import * as FileSystem from 'expo-file-system';
+// Using legacy expo-file-system API for compatibility
+import * as FileSystem from 'expo-file-system/legacy';
 
 export interface ContactModification {
   contactId: string;
@@ -21,8 +22,13 @@ const BACKUP_DIRECTORY = FileSystem.documentDirectory + 'dialfix_backups/';
 
 // Ensure backup directory exists
 export async function ensureBackupDirectory(): Promise<void> {
-  const dirInfo = await FileSystem.getInfoAsync(BACKUP_DIRECTORY);
-  if (!dirInfo.exists) {
+  try {
+    const dirInfo = await FileSystem.getInfoAsync(BACKUP_DIRECTORY);
+    if (!dirInfo.exists) {
+      await FileSystem.makeDirectoryAsync(BACKUP_DIRECTORY, { intermediates: true });
+    }
+  } catch (error) {
+    console.log('Creating backup directory...');
     await FileSystem.makeDirectoryAsync(BACKUP_DIRECTORY, { intermediates: true });
   }
 }
@@ -111,10 +117,18 @@ export async function clearAllSessions(): Promise<boolean> {
   }
 }
 
-// Format date for display
-export function formatSessionDate(dateString: string): string {
+// Format date for display based on locale
+export function formatSessionDate(dateString: string, locale: string = 'fr'): string {
   const date = new Date(dateString);
-  return date.toLocaleDateString('fr-FR', {
+  const localeMap: { [key: string]: string } = {
+    fr: 'fr-FR',
+    en: 'en-US',
+    es: 'es-ES',
+    ar: 'ar-SA',
+    pt: 'pt-BR',
+  };
+  
+  return date.toLocaleDateString(localeMap[locale] || 'fr-FR', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',

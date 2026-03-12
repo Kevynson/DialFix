@@ -1,0 +1,87 @@
+{
+  "app": {
+    "name": "DialFix",
+    "tagline": "اجعل جهات اتصالك دولية بنقرة واحدة"
+  },
+  "home": {
+    "permissionBanner": "انقر للسماح بالوصول إلى جهات الاتصال",
+    "countryLabel": "بلد الوجهة",
+    "selectCountry": "اختر بلداً",
+    "contacts": "جهات الاتصال",
+    "secureTitle": "آمن 100%",
+    "secureText": "بياناتك تبقى على جهازك. لا يتم إرسال أي معلومات إلى خوادم خارجية.",
+    "transformButton": "تحويل جهات الاتصال",
+    "authorizeButton": "السماح بالوصول",
+    "historyButton": "السجل"
+  },
+  "transform": {
+    "title": "التحويل",
+    "selected": "محدد من",
+    "selectAll": "تحديد الكل",
+    "deselectAll": "إلغاء تحديد الكل",
+    "transformButton": "تحويل {{count}} رقم(أرقام)",
+    "allDone": "جميع جهات اتصالك منسقة بالفعل!",
+    "noEligible": "لم يتم العثور على أرقام محلية تحتاج إلى تحويل.",
+    "analyzing": "جاري تحليل جهات الاتصال...",
+    "confirmTitle": "تأكيد التحويل",
+    "confirmMessage": "أنت على وشك تحويل {{count}} رقم(أرقام) إلى التنسيق الدولي {{dialCode}}.\n\nهذا الإجراء قابل للعكس عبر السجل.",
+    "cancel": "إلغاء",
+    "confirm": "تحويل",
+    "successTitle": "اكتمل التحويل",
+    "successMessage": "تم تحويل {{count}} رقم(أرقام) بنجاح.\n\nتم إنشاء نسخة احتياطية في السجل للسماح بالاستعادة إذا لزم الأمر."
+  },
+  "history": {
+    "title": "السجل",
+    "timeMachine": "آلة الزمن: استعد جهات اتصالك في أي وقت",
+    "empty": "لا يوجد سجل",
+    "emptyText": "ستظهر النسخ الاحتياطية لتحويلاتك هنا.",
+    "modifications": "تعديل(ات)",
+    "deleteTitle": "حذف الجلسة",
+    "deleteMessage": "هل تريد حقاً حذف هذه الجلسة؟\n\nلن تتمكن بعد الآن من استعادة الأرقام المعدلة.",
+    "clearTitle": "مسح كل السجل",
+    "clearMessage": "سيؤدي هذا الإجراء إلى حذف جميع النسخ الاحتياطية. لن تتمكن بعد الآن من استعادة أي أرقام معدلة.",
+    "delete": "حذف",
+    "clearAll": "مسح الكل"
+  },
+  "session": {
+    "title": "تفاصيل الجلسة",
+    "modifications": "التعديلات",
+    "modifiedNumbers": "الأرقام المعدلة",
+    "restoreButton": "استعادة الأرقام",
+    "restoreTitle": "استعادة الأرقام",
+    "restoreMessage": "هل تريد استعادة {{count}} رقم(أرقام) إلى تنسيقها الأصلي؟\n\nسيتم استبدال الأرقام الدولية بالأرقام المحلية.",
+    "restore": "استعادة",
+    "successTitle": "اكتملت الاستعادة",
+    "successMessage": "تم استعادة {{successful}} رقم(أرقام) بنجاح.",
+    "failedMessage": "{{failed}} فشل(فشلات)."
+  },
+  "progress": {
+    "transforming": "جاري التحويل...",
+    "restoring": "جاري الاستعادة...",
+    "processed": "معالج",
+    "successful": "ناجح",
+    "failed": "فاشل"
+  },
+  "countrySelector": {
+    "title": "اختر بلداً",
+    "search": "ابحث عن بلد..."
+  },
+  "contact": {
+    "before": "قبل",
+    "after": "بعد",
+    "local": "محلي",
+    "international": "دولي"
+  },
+  "common": {
+    "ok": "موافق",
+    "cancel": "إلغاء",
+    "error": "خطأ",
+    "loading": "جاري التحميل...",
+    "noSelection": "لا يوجد تحديد",
+    "selectAtLeastOne": "يرجى تحديد جهة اتصال واحدة على الأقل.",
+    "countryRequired": "البلد مطلوب",
+    "selectCountryFirst": "يرجى اختيار بلد الوجهة.",
+    "permissionRequired": "الإذن مطلوب",
+    "permissionDenied": "يحتاج DialFix إلى الوصول إلى جهات اتصالك ليعمل. يرجى السماح بالوصول في الإعدادات."
+  }
+}

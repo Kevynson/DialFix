@@ -6,6 +6,7 @@ import {
   Modal,
   ActivityIndicator,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { BatchProgress } from '../utils/batchProcessor';
 
 interface ProgressModalProps {
@@ -14,8 +15,10 @@ interface ProgressModalProps {
   title?: string;
 }
 
-export default function ProgressModal({ visible, progress, title = 'Mise à jour...' }: ProgressModalProps) {
+export default function ProgressModal({ visible, progress, title }: ProgressModalProps) {
+  const { t } = useTranslation();
   const percentage = progress ? Math.round((progress.processed / progress.total) * 100) : 0;
+  const displayTitle = title || t('progress.transforming');
   
   return (
     <Modal
@@ -25,7 +28,7 @@ export default function ProgressModal({ visible, progress, title = 'Mise à jour
     >
       <View style={styles.overlay}>
         <View style={styles.container}>
-          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.title}>{displayTitle}</Text>
           
           {progress && (
             <>
@@ -38,15 +41,15 @@ export default function ProgressModal({ visible, progress, title = 'Mise à jour
               <View style={styles.statsContainer}>
                 <View style={styles.statItem}>
                   <Text style={styles.statValue}>{progress.processed}/{progress.total}</Text>
-                  <Text style={styles.statLabel}>Traités</Text>
+                  <Text style={styles.statLabel}>{t('progress.processed')}</Text>
                 </View>
                 <View style={styles.statItem}>
                   <Text style={[styles.statValue, { color: '#4CAF50' }]}>{progress.successful}</Text>
-                  <Text style={styles.statLabel}>Réussis</Text>
+                  <Text style={styles.statLabel}>{t('progress.successful')}</Text>
                 </View>
                 <View style={styles.statItem}>
                   <Text style={[styles.statValue, { color: '#ff6b6b' }]}>{progress.failed}</Text>
-                  <Text style={styles.statLabel}>Échoués</Text>
+                  <Text style={styles.statLabel}>{t('progress.failed')}</Text>
                 </View>
               </View>
               

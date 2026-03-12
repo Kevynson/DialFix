@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -13,11 +13,13 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { Session, loadAllSessions, deleteSession, formatSessionDate, clearAllSessions } from '../src/utils/historyManager';
 import { COUNTRIES } from '../src/utils/dialEngine';
 
 export default function HistoryScreen() {
   const router = useRouter();
+  const { t, i18n } = useTranslation();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -32,7 +34,7 @@ export default function HistoryScreen() {
       setSessions(data);
     } catch (error) {
       console.error('Error loading history:', error);
-      Alert.alert('Erreur', 'Impossible de charger l\'historique.');
+      // Don't show alert for empty history
     } finally {
       setIsLoading(false);
     }
@@ -40,12 +42,12 @@ export default function HistoryScreen() {
 
   const handleDeleteSession = (session: Session) => {
     Alert.alert(
-      'Supprimer la session',
-      `Voulez-vous vraiment supprimer cette session du ${formatSessionDate(session.date)} ?\n\nVous ne pourrez plus restaurer les numéros modifiés.`,
+      t('history.deleteTitle'),
+      t('history.deleteMessage'),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Supprimer',
+          text: t('history.delete'),
           style: 'destructive',
           onPress: async () => {
             await deleteSession(session.id);
@@ -60,12 +62,12 @@ export default function HistoryScreen() {
     if (sessions.length === 0) return;
 
     Alert.alert(
-      'Effacer tout l\'historique',
-      'Cette action supprimera toutes les sauvegardes. Vous ne pourrez plus restaurer aucun numéro modifié.',
+      t('history.clearTitle'),
+      t('history.clearMessage'),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Effacer tout',
+          text: t('history.clearAll'),
           style: 'destructive',
           onPress: async () => {
             await clearAllSessions();
@@ -94,7 +96,7 @@ export default function HistoryScreen() {
           <Text style={styles.sessionFlag}>{getCountryFlag(item.countryCode)}</Text>
           <View>
             <Text style={styles.sessionCountry}>{item.country}</Text>
-            <Text style={styles.sessionDate}>{formatSessionDate(item.date)}</Text>
+            <Text style={styles.sessionDate}>{formatSessionDate(item.date, i18n.language)}</Text>
           </View>
         </View>
         <TouchableOpacity
@@ -108,7 +110,7 @@ export default function HistoryScreen() {
       <View style={styles.sessionStats}>
         <View style={styles.statBadge}>
           <Ionicons name="swap-horizontal" size={16} color="#4CAF50" />
-          <Text style={styles.statText}>{item.modificationsCount} modification(s)</Text>
+          <Text style={styles.statText}>{item.modificationsCount} {t('history.modifications')}</Text>
         </View>
         <Ionicons name="chevron-forward" size={20} color="#666" />
       </View>
@@ -120,7 +122,7 @@ export default function HistoryScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#4CAF50" />
-          <Text style={styles.loadingText}>Chargement de l'historique...</Text>
+          <Text style={styles.loadingText}>{t('common.loading')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -133,7 +135,7 @@ export default function HistoryScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#fff" />
         </TouchableOpacity>
-        <Text style={styles.title}>Historique</Text>
+        <Text style={styles.title}>{t('history.title')}</Text>
         <TouchableOpacity 
           onPress={handleClearAll} 
           style={styles.clearButton}
@@ -150,9 +152,7 @@ export default function HistoryScreen() {
       {/* Info Banner */}
       <View style={styles.infoBanner}>
         <Ionicons name="time" size={20} color="#4CAF50" />
-        <Text style={styles.infoBannerText}>
-          Time Machine : Restaurez vos contacts à tout moment
-        </Text>
+        <Text style={styles.infoBannerText}>{t('history.timeMachine')}</Text>
       </View>
 
       {/* Session List */}
@@ -167,10 +167,8 @@ export default function HistoryScreen() {
       ) : (
         <View style={styles.emptyContainer}>
           <Ionicons name="folder-open-outline" size={64} color="#333" />
-          <Text style={styles.emptyTitle}>Aucun historique</Text>
-          <Text style={styles.emptyText}>
-            Les sauvegardes de vos transformations apparaîtront ici.
-          </Text>
+          <Text style={styles.emptyTitle}>{t('history.empty')}</Text>
+          <Text style={styles.emptyText}>{t('history.emptyText')}</Text>
         </View>
       )}
     </SafeAreaView>

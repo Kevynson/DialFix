@@ -72,8 +72,10 @@ export async function processContactsInBatches(
         if (fullContact && fullContact.phoneNumbers) {
           // Find and update the specific phone number
           const updatedPhoneNumbers = fullContact.phoneNumbers.map(phone => {
-            if (phone.number === contact.originalNumber || 
-                phone.number?.replace(/[^\d+]/g, '') === contact.originalNumber.replace(/[^\d+]/g, '')) {
+            const cleanedPhone = phone.number?.replace(/[^\d+]/g, '') || '';
+            const cleanedOriginal = contact.originalNumber.replace(/[^\d+]/g, '');
+            
+            if (phone.number === contact.originalNumber || cleanedPhone === cleanedOriginal) {
               return { ...phone, number: contact.newNumber };
             }
             return phone;
@@ -119,7 +121,12 @@ export async function processContactsInBatches(
     modifications
   };
   
-  await saveSession(session);
+  // Save session to history
+  try {
+    await saveSession(session);
+  } catch (e) {
+    console.error('Failed to save session:', e);
+  }
   
   // Final progress
   onProgress({
@@ -169,8 +176,10 @@ export async function restoreFromSession(
         if (fullContact && fullContact.phoneNumbers) {
           // Reverse the transformation: newNumber -> oldNumber
           const updatedPhoneNumbers = fullContact.phoneNumbers.map(phone => {
-            if (phone.number === mod.newNumber ||
-                phone.number?.replace(/[^\d+]/g, '') === mod.newNumber.replace(/[^\d+]/g, '')) {
+            const cleanedPhone = phone.number?.replace(/[^\d+]/g, '') || '';
+            const cleanedNew = mod.newNumber.replace(/[^\d+]/g, '');
+            
+            if (phone.number === mod.newNumber || cleanedPhone === cleanedNew) {
               return { ...phone, number: mod.oldNumber };
             }
             return phone;

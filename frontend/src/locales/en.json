@@ -1,0 +1,87 @@
+{
+  "app": {
+    "name": "DialFix",
+    "tagline": "Internationalize your contacts in one click"
+  },
+  "home": {
+    "permissionBanner": "Tap to allow contact access",
+    "countryLabel": "Destination country",
+    "selectCountry": "Select a country",
+    "contacts": "Contacts",
+    "secureTitle": "100% Secure",
+    "secureText": "Your data stays on your device. No information is sent to external servers.",
+    "transformButton": "Transform contacts",
+    "authorizeButton": "Allow access",
+    "historyButton": "History"
+  },
+  "transform": {
+    "title": "Transformation",
+    "selected": "selected out of",
+    "selectAll": "Select all",
+    "deselectAll": "Deselect all",
+    "transformButton": "Transform {{count}} number(s)",
+    "allDone": "All your contacts are already formatted!",
+    "noEligible": "No local numbers requiring transformation were found.",
+    "analyzing": "Analyzing contacts...",
+    "confirmTitle": "Confirm transformation",
+    "confirmMessage": "You are about to transform {{count}} number(s) to international format {{dialCode}}.\n\nThis action is reversible via history.",
+    "cancel": "Cancel",
+    "confirm": "Transform",
+    "successTitle": "Transformation complete",
+    "successMessage": "{{count}} number(s) have been successfully transformed.\n\nA backup has been created in history to allow restoration if needed."
+  },
+  "history": {
+    "title": "History",
+    "timeMachine": "Time Machine: Restore your contacts anytime",
+    "empty": "No history",
+    "emptyText": "Backups of your transformations will appear here.",
+    "modifications": "modification(s)",
+    "deleteTitle": "Delete session",
+    "deleteMessage": "Do you really want to delete this session?\n\nYou will no longer be able to restore the modified numbers.",
+    "clearTitle": "Clear all history",
+    "clearMessage": "This action will delete all backups. You will no longer be able to restore any modified numbers.",
+    "delete": "Delete",
+    "clearAll": "Clear all"
+  },
+  "session": {
+    "title": "Session details",
+    "modifications": "Modifications",
+    "modifiedNumbers": "Modified numbers",
+    "restoreButton": "Restore numbers",
+    "restoreTitle": "Restore numbers",
+    "restoreMessage": "Do you want to restore {{count}} number(s) to their original format?\n\nInternational numbers will be replaced with local numbers.",
+    "restore": "Restore",
+    "successTitle": "Restoration complete",
+    "successMessage": "{{successful}} number(s) have been successfully restored.",
+    "failedMessage": "{{failed}} failure(s)."
+  },
+  "progress": {
+    "transforming": "Transforming...",
+    "restoring": "Restoring...",
+    "processed": "Processed",
+    "successful": "Successful",
+    "failed": "Failed"
+  },
+  "countrySelector": {
+    "title": "Select a country",
+    "search": "Search for a country..."
+  },
+  "contact": {
+    "before": "Before",
+    "after": "After",
+    "local": "Local",
+    "international": "International"
+  },
+  "common": {
+    "ok": "OK",
+    "cancel": "Cancel",
+    "error": "Error",
+    "loading": "Loading...",
+    "noSelection": "No selection",
+    "selectAtLeastOne": "Please select at least one contact.",
+    "countryRequired": "Country required",
+    "selectCountryFirst": "Please select a destination country.",
+    "permissionRequired": "Permission required",
+    "permissionDenied": "DialFix requires access to your contacts to function. Please allow access in settings."
+  }
+}

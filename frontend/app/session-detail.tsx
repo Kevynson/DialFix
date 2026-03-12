@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useTranslation } from 'react-i18next';
 import { Session, loadSession, formatSessionDate, ContactModification } from '../src/utils/historyManager';
 import { restoreFromSession, BatchProgress } from '../src/utils/batchProcessor';
 import { COUNTRIES } from '../src/utils/dialEngine';
@@ -20,6 +21,7 @@ import ProgressModal from '../src/components/ProgressModal';
 
 export default function SessionDetailScreen() {
   const router = useRouter();
+  const { t, i18n } = useTranslation();
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   
   const [session, setSession] = useState<Session | null>(null);
@@ -40,12 +42,12 @@ export default function SessionDetailScreen() {
       if (data) {
         setSession(data);
       } else {
-        Alert.alert('Erreur', 'Session introuvable');
+        Alert.alert(t('common.error'), 'Session not found');
         router.back();
       }
     } catch (error) {
       console.error('Error loading session:', error);
-      Alert.alert('Erreur', 'Impossible de charger la session.');
+      Alert.alert(t('common.error'), 'Unable to load session');
     } finally {
       setIsLoading(false);
     }
@@ -60,12 +62,12 @@ export default function SessionDetailScreen() {
     if (!session) return;
 
     Alert.alert(
-      'Restaurer les numéros',
-      `Voulez-vous restaurer les ${session.modificationsCount} numéro(s) à leur format d'origine ?\n\nLes numéros internationaux seront remplacés par les numéros locaux.`,
+      t('session.restoreTitle'),
+      t('session.restoreMessage', { count: session.modificationsCount }),
       [
-        { text: 'Annuler', style: 'cancel' },
+        { text: t('common.cancel'), style: 'cancel' },
         {
-          text: 'Restaurer',
+          text: t('session.restore'),
           style: 'default',
           onPress: executeRestore,
         },
@@ -87,12 +89,17 @@ export default function SessionDetailScreen() {
 
       setIsRestoring(false);
 
+      let message = t('session.successMessage', { successful: result.successful });
+      if (result.failed > 0) {
+        message += '\n' + t('session.failedMessage', { failed: result.failed });
+      }
+
       Alert.alert(
-        'Restauration terminée',
-        `${result.successful} numéro(s) ont été restauré(s) avec succès.${result.failed > 0 ? `\n${result.failed} échec(s).` : ''}`,
+        t('session.successTitle'),
+        message,
         [
           {
-            text: 'OK',
+            text: t('common.ok'),
             onPress: () => router.replace('/'),
           },
         ]
@@ -100,7 +107,7 @@ export default function SessionDetailScreen() {
     } catch (error) {
       console.error('Restore error:', error);
       setIsRestoring(false);
-      Alert.alert('Erreur', 'Une erreur est survenue lors de la restauration.');
+      Alert.alert(t('common.error'), 'An error occurred during restoration.');
     }
   };
 
@@ -109,12 +116,12 @@ export default function SessionDetailScreen() {
       <Text style={styles.modContactName} numberOfLines={1}>{item.contactName}</Text>
       <View style={styles.modNumbers}>
         <View style={styles.modNumberRow}>
-          <Text style={styles.modLabel}>Local:</Text>
+          <Text style={styles.modLabel}>{t('contact.local')}:</Text>
           <Text style={styles.modOldNumber}>{item.oldNumber}</Text>
         </View>
         <Ionicons name="arrow-forward" size={14} color="#4CAF50" style={styles.modArrow} />
         <View style={styles.modNumberRow}>
-          <Text style={styles.modLabel}>International:</Text>
+          <Text style={styles.modLabel}>{t('contact.international')}:</Text>
           <Text style={styles.modNewNumber}>{item.newNumber}</Text>
         </View>
       </View>
@@ -126,7 +133,7 @@ export default function SessionDetailScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#4CAF50" />
-          <Text style={styles.loadingText}>Chargement...</Text>
+          <Text style={styles.loadingText}>{t('common.loading')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -143,7 +150,7 @@ export default function SessionDetailScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#fff" />
         </TouchableOpacity>
-        <Text style={styles.title}>Détails de la session</Text>
+        <Text style={styles.title}>{t('session.title')}</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -153,20 +160,20 @@ export default function SessionDetailScreen() {
           <Text style={styles.sessionFlag}>{getCountryFlag(session.countryCode)}</Text>
           <View>
             <Text style={styles.sessionCountry}>{session.country}</Text>
-            <Text style={styles.sessionDate}>{formatSessionDate(session.date)}</Text>
+            <Text style={styles.sessionDate}>{formatSessionDate(session.date, i18n.language)}</Text>
           </View>
         </View>
         
         <View style={styles.sessionStats}>
           <View style={styles.statItem}>
             <Text style={styles.statValue}>{session.modificationsCount}</Text>
-            <Text style={styles.statLabel}>Modifications</Text>
+            <Text style={styles.statLabel}>{t('session.modifications')}</Text>
           </View>
         </View>
       </View>
 
       {/* Modifications List */}
-      <Text style={styles.sectionTitle}>Numéros modifiés</Text>
+      <Text style={styles.sectionTitle}>{t('session.modifiedNumbers')}</Text>
       <FlatList
         data={session.modifications}
         renderItem={renderModification}
@@ -179,14 +186,14 @@ export default function SessionDetailScreen() {
       <View style={styles.actionContainer}>
         <TouchableOpacity style={styles.restoreButton} onPress={handleRestore}>
           <Ionicons name="refresh" size={24} color="#fff" />
-          <Text style={styles.restoreButtonText}>Restaurer les numéros</Text>
+          <Text style={styles.restoreButtonText}>{t('session.restoreButton')}</Text>
         </TouchableOpacity>
       </View>
 
       <ProgressModal
         visible={isRestoring}
         progress={progress}
-        title="Restauration en cours..."
+        title={t('progress.restoring')}
       />
     </SafeAreaView>
   );
