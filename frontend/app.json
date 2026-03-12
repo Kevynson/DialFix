@@ -41,7 +41,13 @@
           "backgroundColor": "#000"
         }
       ],
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "DialFix needs access to transform your contacts to international format."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

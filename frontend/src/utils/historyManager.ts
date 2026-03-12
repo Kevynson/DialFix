@@ -1,4 +1,5 @@
 // History Manager - Time Machine functionality for DialFix
+// Using expo-file-system legacy API for SDK 54 compatibility
 import * as FileSystem from 'expo-file-system';
 
 export interface ContactModification {
@@ -24,11 +25,17 @@ export async function ensureBackupDirectory(): Promise<void> {
   try {
     const dirInfo = await FileSystem.getInfoAsync(BACKUP_DIRECTORY);
     if (!dirInfo.exists) {
-      await FileSystem.makeDirectoryAsync(BACKUP_DIRECTORY, { intermediates: true });
+      // Use the legacy API explicitly
+      await (FileSystem as any).makeDirectoryAsync(BACKUP_DIRECTORY, { intermediates: true });
+      console.log('[DialFix] Backup directory created');
     }
-  } catch (error) {
-    console.log('Creating backup directory...');
-    await FileSystem.makeDirectoryAsync(BACKUP_DIRECTORY, { intermediates: true });
+  } catch (error: any) {
+    console.log('[DialFix] Creating backup directory on error...');
+    try {
+      await (FileSystem as any).makeDirectoryAsync(BACKUP_DIRECTORY, { intermediates: true });
+    } catch (e) {
+      console.error('[DialFix] Failed to create directory:', e);
+    }
   }
 }
 
@@ -46,6 +53,7 @@ export async function saveSession(session: Session): Promise<string> {
   const filepath = BACKUP_DIRECTORY + filename;
   
   await FileSystem.writeAsStringAsync(filepath, JSON.stringify(session, null, 2));
+  console.log('[DialFix] Session saved:', filepath);
   return filepath;
 }
 
@@ -63,16 +71,17 @@ export async function loadAllSessions(): Promise<Session[]> {
           const session = JSON.parse(content) as Session;
           sessions.push(session);
         } catch (e) {
-          console.warn('Failed to parse session file:', file, e);
+          console.warn('[DialFix] Failed to parse session file:', file, e);
         }
       }
     }
     
     // Sort by date, most recent first
     sessions.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    console.log(`[DialFix] Loaded ${sessions.length} sessions`);
     return sessions;
   } catch (error) {
-    console.error('Error loading sessions:', error);
+    console.error('[DialFix] Error loading sessions:', error);
     return [];
   }
 }
@@ -81,10 +90,16 @@ export async function loadAllSessions(): Promise<Session[]> {
 export async function loadSession(sessionId: string): Promise<Session | null> {
   try {
     const filepath = BACKUP_DIRECTORY + `${sessionId}.json`;
+    const info = await FileSystem.getInfoAsync(filepath);
+    
+    if (!info.exists) {
+      return null;
+    }
+    
     const content = await FileSystem.readAsStringAsync(filepath);
     return JSON.parse(content) as Session;
   } catch (error) {
-    console.error('Error loading session:', sessionId, error);
+    console.error('[DialFix] Error loading session:', sessionId, error);
     return null;
   }
 }
@@ -93,10 +108,14 @@ export async function loadSession(sessionId: string): Promise<Session | null> {
 export async function deleteSession(sessionId: string): Promise<boolean> {
   try {
     const filepath = BACKUP_DIRECTORY + `${sessionId}.json`;
-    await FileSystem.deleteAsync(filepath);
+    const info = await FileSystem.getInfoAsync(filepath);
+    
+    if (info.exists) {
+      await FileSystem.deleteAsync(filepath);
+    }
     return true;
   } catch (error) {
-    console.error('Error deleting session:', sessionId, error);
+    console.error('[DialFix] Error deleting session:', sessionId, error);
     return false;
   }
 }
@@ -111,7 +130,7 @@ export async function clearAllSessions(): Promise<boolean> {
     }
     return true;
   } catch (error) {
-    console.error('Error clearing sessions:', error);
+    console.error('[DialFix] Error clearing sessions:', error);
     return false;
   }
 }

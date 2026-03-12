@@ -34,7 +34,17 @@
     "errorSaving": "Error saving backup.",
     "expoGoWarning": "Important: Expo Go does not allow contact modification. Use a Development Build for this feature.",
     "partialSuccess": "{{successful}} contact(s) modified, {{failed}} failure(s).\n\nSynced contacts (Google/iCloud) may fail.",
-    "syncedContactError": "Some synced contacts cannot be modified. Try un-syncing and re-syncing these contacts."
+    "syncedContactError": "Some synced contacts cannot be modified. Try un-syncing and re-syncing these contacts.",
+    "totalContacts": "Full analysis",
+    "contactsDetected": "contacts detected",
+    "toTransform": "To modify",
+    "alreadyOk": "Already OK",
+    "allContactsOk": "All your contacts are already in international format!",
+    "noInternationalContacts": "No contacts in international format detected",
+    "noContactsFound": "No contacts found",
+    "checkPermissions": "Check that DialFix has access to your contacts.",
+    "saveBackup": "Create a backup",
+    "saveBackupDesc": "Save {{count}} contact(s) to history"
   },
   "history": {
     "title": "History",

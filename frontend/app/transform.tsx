@@ -23,6 +23,7 @@ import {
   transformToInternational, 
   isEligibleForTransformation,
   isInternationalNumber,
+  cleanPhoneNumber,
 } from '../src/utils/dialEngine';
 import { 
   ProcessableContact, 
@@ -73,30 +74,41 @@ export default function TransformScreen() {
         ],
       });
 
+      console.log(`[DialFix] Loaded ${data.length} contacts from device`);
+
       const processable: ProcessableContact[] = [];
       const international: InternationalContact[] = [];
 
       for (const contact of data) {
         if (contact.phoneNumbers && contact.phoneNumbers.length > 0) {
           for (const phone of contact.phoneNumbers) {
-            if (phone.number) {
-              const cleanNumber = phone.number.replace(/[\s\-\(\)\.]/g, '');
+            if (phone.number && phone.number.trim() !== '') {
+              const rawNumber = phone.number;
+              const cleanedNumber = cleanPhoneNumber(rawNumber);
               
-              if (isInternationalNumber(cleanNumber)) {
+              console.log(`[DialFix] Checking: "${rawNumber}" -> cleaned: "${cleanedNumber}"`);
+              
+              // Check if already international (starts with + or 00)
+              const isIntl = cleanedNumber.startsWith('+') || cleanedNumber.startsWith('00');
+              
+              if (isIntl) {
+                console.log(`[DialFix] -> International contact: ${contact.name}`);
                 international.push({
                   id: contact.id || '',
                   name: contact.name || 'Sans nom',
-                  number: phone.number,
+                  number: rawNumber,
                 });
-              } else if (isEligibleForTransformation(cleanNumber)) {
-                const newNumber = transformToInternational(cleanNumber, selectedCountry);
+              } else if (cleanedNumber.length > 5) {
+                // Local number eligible for transformation
+                const newNumber = transformToInternational(cleanedNumber, selectedCountry);
                 
-                if (newNumber !== cleanNumber) {
+                if (newNumber !== cleanedNumber) {
+                  console.log(`[DialFix] -> Eligible: ${rawNumber} -> ${newNumber}`);
                   processable.push({
                     id: contact.id || '',
                     name: contact.name || 'Sans nom',
                     phoneNumberId: phone.id,
-                    originalNumber: phone.number,
+                    originalNumber: rawNumber,
                     newNumber,
                     selected: true,
                   });
@@ -107,11 +119,13 @@ export default function TransformScreen() {
         }
       }
 
+      console.log(`[DialFix] Results: ${processable.length} eligible, ${international.length} international`);
+
       setEligibleContacts(processable);
       setInternationalContacts(international);
-    } catch (error) {
-      console.error('Error loading contacts:', error);
-      Alert.alert(t('common.error'), 'Unable to load contacts');
+    } catch (error: any) {
+      console.error('[DialFix] Error loading contacts:', error);
+      Alert.alert(t('common.error'), 'Unable to load contacts: ' + error.message);
     } finally {
       setIsLoading(false);
     }
@@ -137,29 +151,45 @@ export default function TransformScreen() {
     setEligibleContacts(prev => prev.map(c => ({ ...c, selected: newValue })));
   }, [allSelected]);
 
-  // Manual backup
+  // Manual backup with better UX
   const handleManualBackup = async () => {
-    if (!country || eligibleContacts.length === 0) {
+    if (!country) {
+      Alert.alert(t('common.error'), 'No country selected');
+      return;
+    }
+    
+    if (eligibleContacts.length === 0) {
       Alert.alert(t('common.error'), 'No contacts to backup');
       return;
     }
 
-    try {
-      const selectedForBackup = eligibleContacts.filter(c => c.selected);
-      if (selectedForBackup.length === 0) {
-        Alert.alert(t('common.noSelection'), t('common.selectAtLeastOne'));
-        return;
-      }
-      
-      const session = await createManualBackup(selectedForBackup, country);
-      Alert.alert(
-        t('common.backupCreated'),
-        t('common.backupMessage', { count: session.modificationsCount }),
-        [{ text: t('common.ok') }]
-      );
-    } catch (error: any) {
-      Alert.alert(t('common.error'), error.message);
+    const selectedForBackup = eligibleContacts.filter(c => c.selected);
+    if (selectedForBackup.length === 0) {
+      Alert.alert(t('common.noSelection'), t('common.selectAtLeastOne'));
+      return;
     }
+
+    Alert.alert(
+      t('common.backupCreated'),
+      `Sauvegarder ${selectedForBackup.length} contact(s) ?`,
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: 'Sauvegarder',
+          onPress: async () => {
+            try {
+              const session = await createManualBackup(selectedForBackup, country);
+              Alert.alert(
+                t('common.backupCreated'),
+                t('common.backupMessage', { count: session.modificationsCount })
+              );
+            } catch (error: any) {
+              Alert.alert(t('common.error'), error.message);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleTransform = async () => {
@@ -168,7 +198,6 @@ export default function TransformScreen() {
       return;
     }
 
-    // Warning about Expo Go limitations
     Alert.alert(
       t('transform.confirmTitle'),
       t('transform.confirmMessage', { count: selectedCount, dialCode: country?.dialCode }) + 
@@ -200,29 +229,17 @@ export default function TransformScreen() {
       await new Promise(resolve => setTimeout(resolve, 1500));
       setIsProcessing(false);
       
-      const finalProgress = progress;
-      
       if (session.modificationsCount > 0) {
-        // Success
         Alert.alert(
           t('transform.successTitle'),
           t('transform.successMessage', { count: session.modificationsCount }),
           [{ text: t('common.ok'), onPress: () => router.replace('/') }]
         );
-      } else if (finalProgress && finalProgress.failed > 0) {
-        // Partial or total failure
-        Alert.alert(
-          t('common.error'),
-          t('transform.partialSuccess', { 
-            successful: finalProgress.successful, 
-            failed: finalProgress.failed 
-          }) + '\n\n' + t('transform.syncedContactError'),
-          [{ text: t('common.ok') }]
-        );
       } else {
+        const lastProgress = progress;
         Alert.alert(
           t('common.error'),
-          t('transform.expoGoWarning'),
+          lastProgress?.errorMessage || t('transform.expoGoWarning'),
           [{ text: t('common.ok') }]
         );
       }
@@ -256,94 +273,139 @@ export default function TransformScreen() {
             <Text style={styles.countryBadge}>{country.flag} {country.dialCode}</Text>
           )}
         </View>
-        <TouchableOpacity onPress={handleManualBackup} style={styles.headerButton}>
-          <Ionicons name="save-outline" size={24} color="#4CAF50" />
-        </TouchableOpacity>
+        <View style={{ width: 48 }} />
       </View>
 
       <ScrollView style={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-        {/* Eligible Contacts Section */}
-        {eligibleContacts.length > 0 && (
-          <>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionTitleRow}>
-                <Ionicons name="swap-horizontal" size={20} color="#4CAF50" />
-                <Text style={styles.sectionTitle}>{t('transform.eligibleSection')}</Text>
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{eligibleContacts.length}</Text>
-                </View>
-              </View>
-              
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryText}>
-                  <Text style={styles.summaryCount}>{selectedCount}</Text> {t('transform.selected')} {eligibleContacts.length}
+        {/* Global Summary - Always visible for user confidence */}
+        <View style={styles.globalSummary}>
+          <View style={styles.summaryIcon}>
+            <Ionicons name="shield-checkmark" size={28} color="#4CAF50" />
+          </View>
+          <View style={styles.summaryContent}>
+            <Text style={styles.summaryTitle}>{t('transform.totalContacts')}</Text>
+            <Text style={styles.summarySubtitle}>
+              {eligibleContacts.length + internationalContacts.length} {t('transform.contactsDetected')}
+            </Text>
+          </View>
+          <View style={styles.summaryStats}>
+            <View style={styles.statItem}>
+              <Text style={styles.statNumber}>{eligibleContacts.length}</Text>
+              <Text style={styles.statLabel}>{t('transform.toTransform')}</Text>
+            </View>
+            <View style={styles.statDivider} />
+            <View style={styles.statItem}>
+              <Text style={styles.statNumberGreen}>{internationalContacts.length}</Text>
+              <Text style={styles.statLabel}>{t('transform.alreadyOk')}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Eligible Contacts Section - Always shown */}
+        <View style={styles.sectionHeader}>
+          <View style={styles.sectionTitleRow}>
+            <Ionicons name="swap-horizontal" size={20} color="#FF9800" />
+            <Text style={styles.sectionTitleOrange}>{t('transform.eligibleSection')}</Text>
+            <View style={styles.badgeOrange}>
+              <Text style={styles.badgeTextOrange}>{eligibleContacts.length}</Text>
+            </View>
+          </View>
+          
+          {eligibleContacts.length > 0 ? (
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryText}>
+                <Text style={styles.summaryCount}>{selectedCount}</Text> {t('transform.selected')} {eligibleContacts.length}
+              </Text>
+              <TouchableOpacity style={styles.selectAllButton} onPress={toggleAll}>
+                <Ionicons 
+                  name={allSelected ? 'checkbox' : 'square-outline'} 
+                  size={22} 
+                  color="#FF9800" 
+                />
+                <Text style={styles.selectAllTextOrange}>
+                  {allSelected ? t('transform.deselectAll') : t('transform.selectAll')}
                 </Text>
-                <TouchableOpacity style={styles.selectAllButton} onPress={toggleAll}>
-                  <Ionicons 
-                    name={allSelected ? 'checkbox' : 'square-outline'} 
-                    size={22} 
-                    color="#4CAF50" 
-                  />
-                  <Text style={styles.selectAllText}>
-                    {allSelected ? t('transform.deselectAll') : t('transform.selectAll')}
-                  </Text>
-                </TouchableOpacity>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <View style={styles.emptySection}>
+              <Ionicons name="checkmark-done-circle" size={24} color="#4CAF50" />
+              <Text style={styles.emptySectionText}>{t('transform.allContactsOk')}</Text>
+            </View>
+          )}
+        </View>
+
+        {eligibleContacts.map((contact, index) => (
+          <ContactCard 
+            key={`contact-${contact.id}-${index}`}
+            contact={contact} 
+            onToggle={() => toggleContact(index)} 
+          />
+        ))}
+        
+        {/* Backup button - More visible and explicit */}
+        {eligibleContacts.length > 0 && selectedCount > 0 && (
+          <TouchableOpacity style={styles.backupButton} onPress={handleManualBackup}>
+            <View style={styles.backupIconContainer}>
+              <Ionicons name="time" size={24} color="#fff" />
+            </View>
+            <View style={styles.backupTextContainer}>
+              <Text style={styles.backupButtonTitle}>{t('transform.saveBackup')}</Text>
+              <Text style={styles.backupButtonSubtitle}>
+                {t('transform.saveBackupDesc', { count: selectedCount })}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={24} color="#fff" />
+          </TouchableOpacity>
+        )}
+
+        {/* International Contacts Section - ALWAYS VISIBLE */}
+        <TouchableOpacity 
+          style={styles.sectionHeaderCollapsible}
+          onPress={() => setShowInternational(!showInternational)}
+          activeOpacity={0.7}
+        >
+          <View style={styles.sectionTitleRow}>
+            <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
+            <Text style={styles.sectionTitleGreen}>{t('transform.internationalSection')}</Text>
+            <View style={styles.badgeGreen}>
+              <Text style={styles.badgeTextGreen}>{internationalContacts.length}</Text>
+            </View>
+          </View>
+          <Ionicons 
+            name={showInternational ? 'chevron-up' : 'chevron-down'} 
+            size={20} 
+            color="#4CAF50" 
+          />
+        </TouchableOpacity>
+
+        {internationalContacts.length === 0 ? (
+          <View style={styles.emptyInternationalSection}>
+            <Ionicons name="information-circle-outline" size={20} color="#888" />
+            <Text style={styles.emptyInternationalText}>{t('transform.noInternationalContacts')}</Text>
+          </View>
+        ) : (
+          showInternational && internationalContacts.map((contact, index) => (
+            <View key={`intl-${contact.id}-${index}`} style={styles.internationalCard}>
+              <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
+              <View style={styles.internationalContent}>
+                <Text style={styles.internationalName} numberOfLines={1}>{contact.name}</Text>
+                <Text style={styles.internationalNumber}>{contact.number}</Text>
               </View>
             </View>
-
-            {eligibleContacts.map((contact, index) => (
-              <ContactCard 
-                key={`contact-${contact.id}-${index}`}
-                contact={contact} 
-                onToggle={() => toggleContact(index)} 
-              />
-            ))}
-          </>
+          ))
         )}
 
-        {/* International Contacts Section */}
-        {internationalContacts.length > 0 && (
-          <>
-            <TouchableOpacity 
-              style={styles.sectionHeaderCollapsible}
-              onPress={() => setShowInternational(!showInternational)}
-            >
-              <View style={styles.sectionTitleRow}>
-                <Ionicons name="checkmark-circle" size={20} color="#888" />
-                <Text style={styles.sectionTitleGray}>{t('transform.internationalSection')}</Text>
-                <View style={styles.badgeGray}>
-                  <Text style={styles.badgeTextGray}>{internationalContacts.length}</Text>
-                </View>
-              </View>
-              <Ionicons 
-                name={showInternational ? 'chevron-up' : 'chevron-down'} 
-                size={20} 
-                color="#666" 
-              />
-            </TouchableOpacity>
-
-            {showInternational && internationalContacts.map((contact, index) => (
-              <View key={`intl-${contact.id}-${index}`} style={styles.internationalCard}>
-                <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
-                <View style={styles.internationalContent}>
-                  <Text style={styles.internationalName} numberOfLines={1}>{contact.name}</Text>
-                  <Text style={styles.internationalNumber}>{contact.number}</Text>
-                </View>
-              </View>
-            ))}
-          </>
-        )}
-
-        {/* Empty State */}
+        {/* Empty State - Only when NO contacts at all */}
         {eligibleContacts.length === 0 && internationalContacts.length === 0 && (
           <View style={styles.emptyContainer}>
-            <Ionicons name="checkmark-circle" size={64} color="#4CAF50" />
-            <Text style={styles.emptyTitle}>{t('transform.allDone')}</Text>
-            <Text style={styles.emptyText}>{t('transform.noEligible')}</Text>
+            <Ionicons name="alert-circle-outline" size={64} color="#ff9800" />
+            <Text style={styles.emptyTitle}>{t('transform.noContactsFound')}</Text>
+            <Text style={styles.emptyText}>{t('transform.checkPermissions')}</Text>
           </View>
         )}
 
-        <View style={{ height: 120 }} />
+        <View style={{ height: 140 }} />
       </ScrollView>
 
       {/* Action Button */}
@@ -418,15 +480,78 @@ const styles = StyleSheet.create({
   scrollContainer: {
     flex: 1,
   },
+  // Global Summary - for user confidence
+  globalSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1a2a1a',
+    marginTop: 16,
+    marginHorizontal: 16,
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#4CAF50',
+  },
+  summaryIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: 'rgba(76, 175, 80, 0.2)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  summaryContent: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  summaryTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#fff',
+  },
+  summarySubtitle: {
+    fontSize: 13,
+    color: '#4CAF50',
+    marginTop: 2,
+  },
+  summaryStats: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statItem: {
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  statNumber: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#FF9800',
+  },
+  statNumberGreen: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#4CAF50',
+  },
+  statLabel: {
+    fontSize: 10,
+    color: '#888',
+    marginTop: 2,
+  },
+  statDivider: {
+    width: 1,
+    height: 30,
+    backgroundColor: '#333',
+  },
+  // Section headers
   sectionHeader: {
     paddingHorizontal: 16,
     paddingVertical: 16,
     backgroundColor: '#1a1a1a',
-    marginTop: 8,
+    marginTop: 16,
     marginHorizontal: 16,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#333',
+    borderColor: '#FF9800',
     marginBottom: 8,
   },
   sectionHeaderCollapsible: {
@@ -435,12 +560,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 16,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#1a2a1a',
     marginTop: 16,
     marginHorizontal: 16,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#333',
+    borderColor: '#4CAF50',
     marginBottom: 8,
   },
   sectionTitleRow: {
@@ -453,10 +578,16 @@ const styles = StyleSheet.create({
     color: '#4CAF50',
     marginLeft: 8,
   },
-  sectionTitleGray: {
+  sectionTitleOrange: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#888',
+    color: '#FF9800',
+    marginLeft: 8,
+  },
+  sectionTitleGreen: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#4CAF50',
     marginLeft: 8,
   },
   badge: {
@@ -471,15 +602,27 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  badgeGray: {
-    backgroundColor: 'rgba(136, 136, 136, 0.2)',
+  badgeOrange: {
+    backgroundColor: 'rgba(255, 152, 0, 0.2)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
     marginLeft: 10,
   },
-  badgeTextGray: {
-    color: '#888',
+  badgeTextOrange: {
+    color: '#FF9800',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  badgeGreen: {
+    backgroundColor: 'rgba(76, 175, 80, 0.3)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginLeft: 10,
+  },
+  badgeTextGreen: {
+    color: '#4CAF50',
     fontSize: 13,
     fontWeight: '600',
   },
@@ -499,7 +642,7 @@ const styles = StyleSheet.create({
   summaryCount: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#4CAF50',
+    color: '#FF9800',
   },
   selectAllButton: {
     flexDirection: 'row',
@@ -513,16 +656,90 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 6,
   },
+  selectAllTextOrange: {
+    color: '#FF9800',
+    fontSize: 14,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
+  emptySection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#333',
+  },
+  emptySectionText: {
+    fontSize: 14,
+    color: '#4CAF50',
+    marginLeft: 8,
+  },
+  emptyInternationalSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    padding: 16,
+    backgroundColor: '#1a1a1a',
+    borderRadius: 10,
+    marginBottom: 8,
+  },
+  emptyInternationalText: {
+    fontSize: 14,
+    color: '#888',
+    marginLeft: 8,
+  },
+  // New backup button design
+  backupButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#1a3a5a',
+    marginHorizontal: 16,
+    marginTop: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#2196F3',
+  },
+  backupIconContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#2196F3',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  backupTextContainer: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  backupButtonTitle: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  backupButtonSubtitle: {
+    color: '#2196F3',
+    fontSize: 13,
+    marginTop: 2,
+  },
+  backupButtonText: {
+    color: '#fff',
+    fontSize: 15,
+    fontWeight: '600',
+    marginLeft: 8,
+  },
   internationalCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#1a2a1a',
     borderRadius: 10,
     padding: 14,
     marginVertical: 4,
     marginHorizontal: 16,
     borderWidth: 1,
-    borderColor: '#333',
+    borderColor: '#2a4a2a',
   },
   internationalContent: {
     flex: 1,
