@@ -9,6 +9,7 @@ import {
   StatusBar,
   Alert,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Contacts from 'expo-contacts';
@@ -17,6 +18,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import CountrySelector from '../src/components/CountrySelector';
 import { CountryData, COUNTRIES, detectCountryFromLocale, getSortedCountries } from '../src/utils/dialEngine';
+
+// Import logo
+const logoImage = require('../assets/images/logo.png');
 
 // Simple in-memory storage for web compatibility
 let selectedCountryCache: string | null = null;
@@ -157,7 +161,11 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.logoContainer}>
-            <Ionicons name="globe-outline" size={48} color="#4CAF50" />
+            <Image 
+              source={logoImage} 
+              style={styles.logoImage}
+              resizeMode="contain"
+            />
           </View>
           <Text style={styles.title}>{t('app.name')}</Text>
           <Text style={styles.subtitle}>{t('app.tagline')}</Text>
@@ -269,13 +277,22 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   logoContainer: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: 'rgba(76, 175, 80, 0.15)',
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
+    shadowColor: '#4CAF50',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  logoImage: {
+    width: 90,
+    height: 90,
   },
   title: {
     fontSize: 36,
